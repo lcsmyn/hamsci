@@ -1,0 +1,660 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=25mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\arraystretch}{1.2}
+\newcommand{\V}{\mathbf{V}}
+\newcommand{\g}{\mathbf{g}}
+\newcommand{\kk}{\mathbf{k}}
+\newcommand{\dd}{\mathrm{d}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{WWV Doppler sensing of travelling ionospheric disturbances:\\
+signal processing, array design\\ and reflection-height requirements}
+\author{Design summary for the HF receiver network\\(TRX-Duo, MV89A reference, pilot tone)}
+\date{2026-11-24}
+
+\begin{document}
+\maketitle
+
+\noindent This report collects the design discussion that followed
+\texttt{NOISE\_REPORT.pdf} (2026-10-25). It covers the software that turns
+received WWV carriers into Doppler and phase records, how to get the
+velocity and three-dimensional wave vector of travelling ionospheric
+disturbances (TIDs) from them, what two stations can do, and how accurately
+the reflection height must be known. Section~\ref{sec:status} lists what was
+computed, what was only estimated, and what has not been checked.
+
+\tableofcontents
+\newpage
+
+%------------------------------------------------------------------
+\section{Summary}
+
+\begin{enumerate}
+\item \textbf{Precision.} With WWV at $-90$~dBm and a residential noise floor
+of $-129$~dBm/Hz, one second of coherent integration gives 7.9~mrad of phase
+noise. A least-squares slope over 5~s gives about 0.4~mHz rms, and over 10~s
+about 0.14~mHz. This is a random error. Absolute accuracy depends on the
+frequency offset of the MV89A, which the pilot cannot remove
+(Section~\ref{sec:caveats}).
+\item \textbf{Software cannot beat the Cram\'er--Rao bound on Gaussian noise.}
+A single DFT bin already reaches it. Software gains come only from impulses,
+changing noise level, discrete interfering lines, slow ionospheric dynamics
+and, with a second antenna, spatially coherent local noise
+(Section~\ref{sec:pipeline}).
+\item \textbf{TID horizontal velocity needs no reflection height.} Under the
+frozen-pattern assumption,
+$\dd\phi/\dd t \approx -2\,\V\cdot\g$, where $\g$ is the phase gradient
+measured across the array. Height, incidence angle and a ray-traced geometry
+matrix all drop out (Section~\ref{sec:velocity}).
+\item \textbf{Two stations are enough} if each has two antennas on the two
+ADC channels and the two antenna pairs point in different directions. A
+30~m antenna pair sees a typical TID gradient at roughly 100:1 signal to
+noise (Section~\ref{sec:two}).
+\item \textbf{The vertical wave number $k_z$} comes from the Doppler lag
+between two bands that reflect at different heights. Its sign needs no
+height information. Its magnitude needs the height \emph{difference} between
+the bands to a few km (Section~\ref{sec:kz}).
+\item \textbf{WWV second ticks} measure group delay. The arrival-time
+difference between bands gives the virtual-height difference with the
+unknown emission time cancelled, at about $\pm 2$~km per minute of averaging
+(Section~\ref{sec:ticks}).
+\item \textbf{Height error budget} (Monte Carlo, path midpoint 790~km from
+the Point Arguello ionosonde): the ionosonde alone gives $\Delta h$ to
+10--12~km, which is not good enough. Fitting a profile to the station's own
+tick delays gives about 3~km at night (5/10~MHz, $k_z$ to about 8\,\%) and
+4--7~km by day (10/15~MHz, $k_z$ to 30--45\,\%). An unmodelled F1 layer
+makes the daytime result unusable (Section~\ref{sec:mc}).
+\item \textbf{20~MHz} reflects on this path when $f_oF_2$ at the midpoint
+exceeds about 9~MHz. When open, the 10/20~MHz pair roughly doubles the
+daytime height separation (Section~\ref{sec:20}).
+\end{enumerate}
+
+%------------------------------------------------------------------
+\section{System}
+
+\begin{itemize}
+\item Receiver: TRX-Duo, 16-bit ADC at 125~MSPS, two channels, direct
+sampling of 0--62.5~MHz.
+\item Reference: the 125~MHz oscillator is replaced by 125~MHz derived from
+a Morion MV89A oven oscillator.
+\item Pilot: tones generated from the MV89A at
+$f_c \pm 4882.8$~Hz ($=10~\mathrm{MHz}/2048$), coupled into the antenna, to
+remove slow hardware phase drift.
+\item Signals: WWV (Fort Collins, Colorado) on 5, 10, 15 and 25~MHz; 20~MHz
+is a candidate (Section~\ref{sec:20}).
+\item Path used for the numbers below: WWV to the San Francisco Bay Area
+(receiver assumed at $37.6^\circ$N, $122.1^\circ$W), 1508~km, one hop,
+midpoint at $39.5^\circ$N, $113.8^\circ$W (western Utah).
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{Noise reduction pipeline}\label{sec:pipeline}
+
+For a steady tone of power $C$ in white Gaussian noise of density $N_0$,
+the best possible phase error after $T$ seconds of coherent integration is
+\begin{equation}
+\sigma_\phi = \frac{1}{\sqrt{2\,(C/N_0)\,T}} .
+\end{equation}
+The stages below run in this order.
+
+\begin{enumerate}
+\item \textbf{Coherent integration (about 78~dB).} Multiply by
+$e^{-j2\pi f_0 t}$ and sum for 1~s. The carrier adds in amplitude and the
+noise in power, turning $-39$~dB per ADC sample into $+39$~dB in a 1~Hz
+bin. One DFT bin at the known carrier frequency is enough. A rectangular
+window is optimal in white noise; a Hann window costs about 1.8~dB and is
+worth it only when strong nearby lines leak in.
+
+\item \textbf{Pilot referencing (drift, not noise).} Measure the pilot phase
+the same way, scale by $f_c/f_p$ and subtract. Average the upper and lower
+pilots: the mean cancels the linear group-delay slope of the filters, and
+their difference flags intermodulation. Smooth the pilot phase over
+100--1000~s before subtracting, so that its own noise is not added to each
+sample. At 1~s the pilot changes almost nothing; it stops drift over hours
+to days.
+
+\item \textbf{Impulse blanking (3--10~dB when impulsive noise dominates).}
+Must run at wide bandwidth before narrow filtering. Detect impulses on an
+envelope that carries no WWV, zero or clip those samples, and rescale by
+the fraction kept. Worth doing only if the measured kurtosis is well above
+about 6 (Gaussian noise gives 3).
+
+\item \textbf{Line excision (0--3~dB).} Notch, or fit and subtract, any
+interfering tone within a few Hz of the carrier.
+
+\item \textbf{Inverse-variance weighting and outlier rejection (1--3~dB).}
+Give each 1~s phase sample its own $\sigma_i$ from that second's $C/N_0$,
+weight by $1/\sigma_i^2$, and gate residuals beyond about $3\sigma_i$.
+
+\item \textbf{Frequency as the slope of phase.} Differencing adjacent
+samples gives $\sqrt2\,\sigma_\phi/2\pi$ (1.8~mHz at $-90$~dBm). A
+least-squares line over $N$ seconds gives
+\begin{equation}
+\sigma_f = \frac{\sigma_\phi}{2\pi}\sqrt{\frac{12}{N(N^2-1)}} ,
+\end{equation}
+which is 0.40~mHz at $N=5$ and 0.14~mHz at $N=10$.
+
+\item \textbf{Kalman filter or smoother.} State: phase, frequency, frequency
+rate. Measurement: the 1~s phase with variance $\sigma_i^2$. The process
+noise is the prior on how fast the ionosphere changes, so the filter sets
+its own averaging time. It also unwraps phase from the prediction, which is
+the main defence against cycle slips in deep fades. Offline, a
+Rauch--Tung--Striebel smoother roughly halves the variance again.
+
+\item \textbf{Two-antenna LCMV beamforming.} Weights
+$\mathbf{w} = R^{-1}\mathbf{a}/(\mathbf{a}^H R^{-1}\mathbf{a})$, with $R$
+the $2\times2$ noise cross-spectrum from bins away from the carrier and
+$\mathbf{a}$ the WWV steering vector averaged over about 300~s. The
+constraint $\mathbf{w}^H\mathbf{a}=1$ fixes WWV gain and phase; the
+remaining degree of freedom nulls one coherent local source by 10--30~dB,
+and co-channel WWVH. Plain subtraction ($x_1 - Wx_2$) must not be used: it
+biases the WWV phase by about 0.35~rad in the noise report's simulation.
+\end{enumerate}
+
+\noindent Not useful: the 125~MSPS rate gives no averaging beyond stage 1;
+cross-correlating sites does not lower either site's floor; diffuse
+atmospheric and galactic noise cannot be removed. The noise report's
+realistic total for an urban site is 5--15~dB.
+
+\subsection{Three caveats}\label{sec:caveats}
+
+\begin{enumerate}
+\item \textbf{Precision is not accuracy.} A frequency offset of the MV89A
+appears directly as a Doppler bias, and the pilot shares that oscillator.
+An offset of $10^{-9}$ is 10~mHz at 10~MHz. Absolute Doppler needs a
+GPS-disciplined reference, or counting against GPS 1PPS (about
+$2\times10^{-11}$, or 0.2~mHz, over 1000~s). A reference offset scales
+exactly with carrier frequency, while ionospheric Doppler does not, which
+gives a cross-check. For TID work the band-pass filter removes a constant
+offset anyway.
+\item \textbf{Multipath has no single Doppler.} One-hop and two-hop paths,
+O and X modes, and WWVH each put a line within a fraction of a hertz.
+Detect this with long FFTs ($\ge 60$~s) on archived 1~kHz IQ, fit several
+tones when modes separate, and reject mode-mixed segments for array work.
+\item \textbf{Sign slip in noise report \S2.1.} The pilot is generated and
+sampled from the same MV89A, so the two $\tau_\mathrm{ref}$ terms cancel:
+the pilot measures only the chain delay and its own path. The report's final
+expression is right; the intermediate pilot equation is not.
+\end{enumerate}
+
+%------------------------------------------------------------------
+\section{Detecting ionospheric activity}
+
+\subsection{Data product per site and band}
+Unwrapped pilot-corrected phase $\phi(t)$ and Doppler $f_D(t)$ at 1~s,
+$\sigma_\phi$ per sample, a mode-mixing flag, and GPS timestamps. Keep the
+phase, not only the frequency: phase differences between antennas carry the
+direction information.
+
+\subsection{Period bands}
+
+\begin{center}
+\begin{tabular}{L{42mm}L{28mm}L{72mm}}
+\toprule
+Phenomenon & Period & Signature in Doppler\\
+\midrule
+Solar flare (sudden frequency deviation) & seconds to minutes & step or
+spike, same onset at every site and band\\
+Geomagnetic pulsations & 10~s to 10~min & coherent over very large areas,
+no lag between nearby sites\\
+Acoustic waves & 2--5~min & short wave packets\\
+Medium-scale TIDs & 15--60~min & wavelength 100--300~km, 100--250~m/s\\
+Large-scale TIDs & 30~min to 3~h & wavelength $>1000$~km, 400--1000~m/s,
+usually from the auroral zone\\
+Terminator & hours & large trend; model or mask\\
+Spread-F, irregularities & -- & broadened Doppler spectrum\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Method}
+Resample to 10~s, filling fades with the smoother. Apply a zero-phase
+band-pass per class (for example 10--90~min for medium-scale TIDs). Use a
+Morlet wavelet scalogram for detection, and declare an event when band
+power exceeds a threshold and coherence between sites or antennas exceeds
+about 0.7.
+
+%------------------------------------------------------------------
+\section{TID horizontal velocity}\label{sec:velocity}
+
+\subsection{Why time lags fail on a 15~km array}
+Moving a receiver by $d$ moves the path midpoint by $d/2$, so reflection
+points are only about 7.5~km apart. For a 200~km wavelength that is a lag
+of about 50~s, against lag errors of 10--25~s at 30~min periods. Speed
+errors are 20--50\,\%.
+
+\subsection{Gradient plus Doppler}
+Treat the disturbance as a pattern drifting horizontally at $\V$. Moving the
+ionosphere by $\V t$ is equivalent to moving transmitter and receiver by
+$-\V t$, so
+\begin{equation}
+\frac{\dd\phi}{\dd t} = -\V\cdot\left(\nabla_\mathrm{rx}\phi +
+\nabla_\mathrm{tx}\phi\right) \approx -2\,\V\cdot\g ,
+\label{eq:vg}
+\end{equation}
+where $\g = \nabla_\mathrm{rx}\phi$ is the horizontal phase gradient at the
+receiver and the approximation holds when the disturbance is near the
+midpoint of a single hop. The left side is the Doppler,
+$\dd\phi/\dd t = 2\pi f_D$. The right side comes from the differential
+phases over two non-parallel baselines stacked as the rows of $B$:
+$B\,\g = \Delta\boldsymbol\phi$.
+
+Nothing in Eq.~\eqref{eq:vg} involves reflection height, incidence angle or
+a mirror model. In the mirror picture the tilt-to-angle and
+height-to-Doppler conversions each carry a factor $\cos\theta$, and the two
+cancel. Only band-passed fluctuations enter, so neither fringe ambiguity
+nor absolute phase calibration matters. This supersedes an earlier version
+of the method that used a ray-traced geometry matrix.
+
+\begin{verbatim}
+# dphi: band-passed differential phases (rad), one row per baseline
+# B:    baseline vectors (east, north) in m, one row per baseline
+g = np.linalg.solve(B, dphi)                 # rad/m, (east, north)
+dphidt = bp(2*np.pi*np.mean(fd, axis=0))     # rad/s
+V, *_ = np.linalg.lstsq(-2*g.T, dphidt, rcond=None)   # m/s
+\end{verbatim}
+
+\noindent Points to watch:
+\begin{itemize}
+\item \textbf{Sign convention} must be checked with a simulator before use.
+\item \textbf{Symmetry factor.} If the gradient sits nearer one end of the
+path, the factor 2 drifts towards 1. This affects speed (typically
+$\pm20\,\%$, at worst a factor of 2) more than direction. One ray-tracing
+study is enough to check it.
+\item \textbf{Single plane wave.} Then $\g(t)$ varies along one axis and
+only the component of $\V$ along the wave vector is defined; that component
+is the horizontal phase velocity. Use principal components of $\g(t)$ to
+find the axis.
+\item \textbf{Regress in narrow period bands} so that each TID present gets
+its own $\V(\omega)$.
+\item \textbf{Reject mode-mixed segments.} With two rays the gradient is
+meaningless.
+\end{itemize}
+
+\subsection{Horizontal wave vector}
+For a plane wave of angular frequency $\omega$ (from the observed period),
+\begin{equation}
+\kk_h = \omega\,\frac{\V_h}{|\V_h|^2}, \qquad
+\lambda_h = |\V_h|\,T .
+\end{equation}
+Note $k_x \ne \omega/V_x$: the apparent speed along $x$ is
+$|\V_h|^2/V_x$, never less than $|\V_h|$.
+
+\subsection{Large-aperture lags}
+Reflection points of different transmitter paths are hundreds of km apart.
+Cross-spectral lags $\tau_{ij}$ between them give a slowness vector from
+$\tau_{ij} = \boldsymbol\sigma\cdot(\mathbf{p}_j-\mathbf{p}_i)$, with
+$\mathbf{p}$ the reflection-point positions. Separations above half a
+wavelength make the lags ambiguous; the short-baseline result picks the
+right cycle. CHU is reported to be off the air, so this now depends on
+WWVH (at night) and on Doppler records from other HamSCI Grape stations.
+
+%------------------------------------------------------------------
+\section{Station configurations}\label{sec:two}
+
+A single baseline of direction $\beta$ measures one component of the
+gradient, $g_b = |\g|\cos(\alpha-\beta)$ for a wave travelling at azimuth
+$\alpha$. That yields only the trace velocity along the baseline,
+$V/\cos(\alpha-\beta)$: speed and direction cannot be separated. The
+requirement is two non-parallel baselines, not three sites.
+
+Short baselines are sufficient. The noise report's example TID (about
+170~rad across 15~km) is a gradient of about 0.011~rad/m, or 0.34~rad over
+30~m, against about 3.5~mrad of noise in 10~s at $-90$~dBm.
+
+\begin{center}
+\begin{tabular}{L{38mm}L{30mm}L{42mm}L{32mm}}
+\toprule
+Option & Extra hardware & Gives & Loses\\
+\midrule
+A. One site, both receivers, 3--4 antennas in an L & 125~MHz clock split to
+both TRX-Duos & full $\V$, closure phase, no inter-site sync & spatial
+diversity, the 15~km baseline\\
+B. Two sites, two antennas each, pairs oriented differently &
+GPS-disciplined reference per site (for the 15~km baseline only) & full
+$\V$, 15~km cross-check, two Doppler records, LCMV at both sites & closure
+phase\\
+C. Two sites, one antenna each & GPS-disciplined reference per site &
+trace velocity across 15~km & direction/speed separation\\
+D. One site, one receiver, two antennas & none & trace velocity; lags
+against WWVH and Grape data & full $\V$ from own array\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Option A if time is the limit; option B if two sites are
+available. Practical points for both:
+\begin{itemize}
+\item Couple the pilot into every antenna, so that channels are
+phase-coherent even across two receivers.
+\item Identical antennas, identically mounted, at least about one
+wavelength apart (30~m at 10~MHz).
+\item Baselines 60--$120^\circ$ apart; they need not share an origin.
+\item Compute $\g$ from raw channel phases, and run LCMV on the same data
+for the cleaned Doppler.
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{Vertical wave number}\label{sec:kz}
+
+\subsection{Phase lag between bands}
+On one path, two bands reflect at heights $h_1 < h_2$ above the same
+midpoint. The lag $\tau_{12}$ between their band-passed Doppler records
+gives
+\begin{equation}
+k_z = \frac{\omega\,\tau_{12}}{h_2-h_1} .
+\end{equation}
+\begin{itemize}
+\item \textbf{Sign:} needs no heights. The higher band reflects higher.
+Downward phase motion means upward energy flow, the usual gravity-wave
+case.
+\item \textbf{Magnitude:} $\sigma_{k_z}/k_z \approx
+\sigma_{\Delta h}/\Delta h$. Vertical wavelengths are roughly 100--250~km.
+\item \textbf{Same layer:} both bands must reflect in F2. A band at
+incidence angle $\theta$ reflects where a vertical sounder would at
+$f\cos\theta$, about $0.34f$ on this path.
+\item \textbf{Path weighting:} Doppler integrates along the ray with most
+weight just below reflection, so the effective $\Delta h$ differs from the
+true-height difference by a few km. Ray tracing gives the correction.
+\item \textbf{Plasma versus neutral air:} ions move mainly along the
+magnetic field, so the plasma pattern's $k_z$ differs from the neutral
+wave's by geometry factors.
+\end{itemize}
+
+\subsection{Gravity-wave dispersion relation}
+\begin{equation}
+k_z^2 \approx k_h^2\left(\frac{N^2}{\Omega^2}-1\right)-\frac{1}{4H^2},
+\qquad \Omega = \omega - \kk_h\cdot\mathbf{U},
+\end{equation}
+with buoyancy frequency $N$ and scale height $H$ from NRLMSIS and neutral
+wind $\mathbf{U}$ from HWM14. For $T=30$~min, $|\V_h|=150$~m/s,
+$N=2\pi/14$~min and $H=50$~km, $\lambda_z \approx 150$~km with no wind and
+about 90~km with 50~m/s of wind along $\kk_h$. This route is too sensitive
+to wind to stand alone.
+
+\subsection{Both together}
+Measuring $k_z$ from the band lag and solving the dispersion relation for
+$\Omega$ gives the neutral wind along the wave vector:
+\begin{equation}
+\Omega = \frac{N k_h}{\sqrt{k_z^2+k_h^2+1/(4H^2)}}, \qquad
+\kk_h\cdot\mathbf{U} = \omega-\Omega .
+\end{equation}
+
+\subsection{What needs what}
+
+\begin{center}
+\begin{tabular}{L{62mm}L{38mm}L{44mm}}
+\toprule
+Product & Height accuracy & Reason\\
+\midrule
+Detection, period, coherence & none & time-series only\\
+Horizontal velocity and direction & none to first order & $\cos\theta$
+cancels\\
+Large-aperture lags & $\pm50$~km (hop count) & single-hop midpoint does not
+depend on $h$\\
+Sign of $k_z$ & none & band order is fixed\\
+Vertical displacement amplitude & $\pm20$--30~km for 10\,\% &
+$\Delta w/w \approx \sin^2\theta\,\Delta h/h$; model error is larger
+(20--30\,\%)\\
+Magnitude of $k_z$ & a few km on the difference between bands &
+$k_z \propto 1/\Delta h$\\
+Altitude label for comparison with TEC & $\pm30$~km & pierce-point slack\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Use spherical geometry throughout: over 750~km the Earth's
+surface drops about 44~km.
+
+%------------------------------------------------------------------
+\section{Virtual height from WWV second ticks}\label{sec:ticks}
+
+\subsection{Principle}
+Ticks measure group delay, the travel time of the modulation envelope. By
+the Breit--Tuve theorem the group path $P' = c\,t_g$ equals the length of a
+straight path reflecting from a mirror at the virtual height $h'$. In
+flat-earth form with half ground range $L$,
+\begin{equation}
+P' = 2\sqrt{L^2+h'^2}, \qquad
+\frac{\dd h'}{\dd P'} = \frac{\sqrt{L^2+h'^2}}{2h'} \approx 1.6
+\quad (L=750~\mathrm{km},\ h'=250~\mathrm{km}).
+\end{equation}
+The arrival time on band $i$ is
+$t_i = t_\mathrm{emit} + \delta^\mathrm{tx}_i + P'_i/c +
+\delta^\mathrm{rx}_i$. WWV sends the same tick at the same instant on every
+band, so in the difference between two bands $t_\mathrm{emit}$ cancels:
+\begin{equation}
+t_2 - t_1 = \frac{P'_2-P'_1}{c}
+ + (\delta^\mathrm{tx}_2-\delta^\mathrm{tx}_1)
+ + (\delta^\mathrm{rx}_2-\delta^\mathrm{rx}_1).
+\end{equation}
+One microsecond of time difference is about 0.48~km of virtual-height
+difference.
+
+\subsection{Measurement}
+Each tick is 5~ms of 1000~Hz tone at the start of the second (none on
+seconds 29 and 59).
+\begin{enumerate}
+\item Rotate the IQ by the tracked carrier phase (coherent demodulation).
+\item Matched-filter the burst envelope for coarse timing, well inside
+$\pm0.5$~ms, to select the cycle of the tone.
+\item Fit the phase $\psi$ of the 1~kHz tone:
+$\sigma_t = \sigma_\psi/(2\pi\cdot1000~\mathrm{Hz})$.
+\end{enumerate}
+At $-90$~dBm with residential noise and near-full tick modulation: about
+25~$\mu$s per tick, about 3~$\mu$s per band per minute, about 5~$\mu$s on
+the band difference, or $\Delta h' \approx \pm2$~km.
+
+\subsection{Calibration and limits}
+\begin{itemize}
+\item \textbf{Receiver delay per band:} amplitude-modulate the pilot with a
+tick-like burst synthesised from the MV89A and inject it on every band.
+\item \textbf{Transmitter delay difference:} unknown but constant; it biases
+$\Delta h'$, not its variation. Ask NIST or calibrate against an ionosonde.
+\item \textbf{Absolute $h'$} additionally needs WWV's emission time to a few
+microseconds (3~km is about 6~$\mu$s).
+\item \textbf{Virtual is not true height.} The wave slows most near
+reflection, so $\Delta h' \ne \Delta h_\mathrm{true}$, by up to tens of km.
+Convert by fitting a parametric profile (Section~\ref{sec:mc}).
+\item \textbf{Multipath} is the main limit: reject minutes with a widened or
+double-peaked envelope, a poor phase fit, or more than one Doppler line.
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{Reflection-height error budget}\label{sec:mc}
+
+Computed with \texttt{profile\_err.py} (in this repository).
+
+\subsection{Model and assumptions}
+\begin{itemize}
+\item Chapman F2 layer plus a Chapman E layer by day; group delay by
+integrating the group index; oblique paths by Martyn's theorem with
+curved-Earth geometry. No magnetic field.
+\item The nearest ionosonde with current data in GIRO DIDBase is Point
+Arguello, 790~km from the path midpoint and 27~min earlier in local time.
+\item Assumed $1\sigma$ difference between the profile at the midpoint and
+the Point Arguello profile: $f_oF_2$ 12\,\%, $h_mF_2$ 20~km, scale height
+20\,\%, $f_oE$ 5\,\%. These are judgement, not fitted to data.
+\item Own tick-derived virtual heights: $\pm3$~km per band.
+\item Method A uses the Point Arguello profile directly. Method B fits
+$f_oF_2$, $h_mF_2$ and $H$ to the station's absolute $h'$ values with Point
+Arguello as the prior. Method C fits only the difference in $h'$ between
+bands.
+\item Nominal profiles: day $f_oF_2=8$~MHz, $h_mF_2=250$~km, $H=45$~km,
+$f_oE=3$~MHz; night $f_oF_2=5.5$~MHz, $h_mF_2=300$~km, $H=55$~km.
+\end{itemize}
+
+\subsection{Which bands reflect where}
+
+\begin{center}
+\begin{tabular}{lL{55mm}L{55mm}}
+\toprule
+Band & Day & Night\\
+\midrule
+5~MHz & E layer or absorbed & F2, $h_r\approx212$~km\\
+10~MHz & F2, $h_r\approx186$~km & F2, $h_r\approx248$~km\\
+15~MHz & F2, $h_r\approx201$~km & usually above the MUF\\
+20~MHz & F2 when $f_oF_2\gtrsim9$~MHz & above the MUF\\
+25~MHz & F2 only when $f_oF_2\gtrsim11$~MHz & above the MUF\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent At night, when $f_oF_2$ at the midpoint falls below about 5~MHz,
+10~MHz approaches the MUF and such periods must be rejected.
+
+\subsection{Results (rms errors)}
+
+\begin{center}
+\begin{tabular}{L{30mm}L{34mm}rrrr}
+\toprule
+Case & Method & $h_r$ (km) & $\Delta h$ (km) & true $\Delta h$ (km) &
+$k_z$\\
+\midrule
+Night, 5/10~MHz & A: ionosonde only & 33 & 10 & 36 & 30\,\%\\
+ & B: own absolute $h'$ & 4 & 2.8 & & 8\,\%\\
+ & C: own $\Delta h'$ only & 33 & 3.3 & & 9\,\%\\
+Day, 10/15~MHz & A: ionosonde only & 28 & 12 & 15 & 80\,\%\\
+ & B: own absolute $h'$ & 13 & 6.6 & & 45\,\%\\
+ & C: own $\Delta h'$ only & 27 & 4.4 & & 30\,\%\\
+Day, F1 present, not in fit & A & 35 & 24 & 15 & unusable\\
+ & B & 20 & 14 & & unusable\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The $k_z$ column assumes the error in $\Delta h$ dominates. The
+F1 case also has biases ($+24$~km in $h_r$ for A, $-7$~km in $\Delta h$ for
+B). Night results use 100 trials, the others 150.
+
+\subsection{Conclusions}
+\begin{itemize}
+\item The ionosonde alone is not good enough for $k_z$, and at 790~km it
+cannot see the TID at the midpoint. Use it as the prior and as the source
+of $f_oF_2$, $f_oE$ and $f_oF_1$.
+\item The station's own tick delays do most of the work. The band
+difference alone fixes $\Delta h$; absolute timing also fixes absolute
+height to about 4~km at night.
+\item Night-time 5/10~MHz is good. Daytime 10/15~MHz is marginal because
+the bands are only about 15~km apart, which also makes the lag small
+(about 0.6~rad).
+\item Add an F1 term to the fitted profile whenever the ionosonde reports
+one.
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{WWV on 20~MHz}\label{sec:20}
+
+For this path the model gives a MUF of about $2.3\,f_oF_2$ at
+$h_mF_2=250$~km (2.4 at 230~km, 2.1 at 280~km, 1.9 at 320~km).
+
+\begin{center}
+\begin{tabular}{rrrrrrr}
+\toprule
+$f_oF_2$ & MUF & \multicolumn{3}{c}{$h_r$ (km)} &
+\multicolumn{2}{c}{$\Delta h$ (km)}\\
+(MHz) & (MHz) & 10~MHz & 15~MHz & 20~MHz & 10/15 & 10/20\\
+\midrule
+7 & 16.0 & 191 & 212 & -- & 21 & --\\
+8 & 18.4 & 186 & 201 & -- & 15 & --\\
+9 & 20.7 & 182 & 195 & 216 & 13 & 34\\
+10 & 23.0 & 180 & 191 & 205 & 11 & 25\\
+11 & 25.3 & 177 & 187 & 199 & 10 & 22\\
+12 & 27.6 & 175 & 184 & 195 & 9 & 20\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+\item 20~MHz opens at $f_oF_2\approx8.7$~MHz; 9.5--10~MHz gives a
+comfortable margin. Expect it around midday in winter and at the equinoxes
+while solar activity is fairly high, rarely in summer or near solar
+minimum.
+\item The 10/20~MHz pair gives 20--35~km of separation, comparable to the
+night-time pair. Three F2 bands also constrain the profile fit better.
+\item Within about 10\,\% of the MUF the height changes steeply and a
+second (Pedersen) ray appears; flag those periods.
+\item WWV is believed to run 2.5~kW on 20~MHz against 10~kW on 5, 10 and
+15~MHz (about 6~dB less).
+\item Sporadic E can carry 20~MHz in summer; the tick delay identifies it.
+\item With CHU off the air, 20~MHz is the main route to daytime $k_z$.
+\end{itemize}
+
+%------------------------------------------------------------------
+\section{Recommended order of work}
+
+\begin{enumerate}
+\item One site: pipeline stages 1, 2, 5, 6 and 7; measure $C/N_0$ by time of
+day and noise kurtosis; wavelet scalogram on 10~MHz Doppler.
+\item Add blanking, excision and LCMV only where the measurements justify
+them.
+\item Build a simulator: a TID with known $\kk$ in a ray-traced layer,
+producing phase and Doppler at each antenna. Use it to fix the sign
+convention, test height independence and the symmetry factor, and size the
+effect of antenna mismatch and baseline angle.
+\item Option A or B for full $\V_h$ and $\kk_h$.
+\item Tick group-delay measurement with a pulsed pilot; add a 20~MHz
+channel and log its availability.
+\item Sign of $k_z$ from band lags; magnitude at night first, then by day
+when 20~MHz is open.
+\item Validate against GNSS detrended-TEC maps, ionosonde height
+oscillations and HamSCI Grape data.
+\end{enumerate}
+
+%------------------------------------------------------------------
+\section{Status of the numbers}\label{sec:status}
+
+\begin{itemize}
+\item \textbf{Computed:} path geometry; the Monte Carlo of
+Section~\ref{sec:mc}; the MUF and height tables of Section~\ref{sec:20}.
+The copy of \texttt{profile\_err.py} in this repository runs all three
+cases but has not been rerun since the cases were merged back into one
+script; the night results were produced with $f_oF_2=5.5$~MHz.
+\item \textbf{Taken from the noise report:} noise floors, phase noise per
+second, LCMV simulation figures, the 170~rad TID example.
+\item \textbf{Estimated, not simulated:} tick timing precision; the
+gradient signal-to-noise on a 30~m baseline; the three-band improvement
+with 20~MHz; the symmetry-factor range.
+\item \textbf{Judgement:} the assumed differences between Point Arguello and
+the midpoint profile; how often $f_oF_2$ exceeds 9~MHz.
+\item \textbf{Not verified:} that the WWV 1~kHz tick tone is phase-locked to
+the second; delay differences between WWV's band transmitters; WWV
+transmitter powers; the sign convention of Eq.~\eqref{eq:vg}; the status of
+CHU (reported by the station operator).
+\item \textbf{Model limits:} Chapman layers only, no magnetic field (O and X
+modes differ in $h'$ by roughly 5--20~km), true-height rather than
+Doppler-weighted heights.
+\end{itemize}
+
+%------------------------------------------------------------------
+\section*{References}
+\begin{itemize}
+\item Noise, sensitivity and noise reduction for the WWV Doppler /
+interferometry apparatus, technical report, 2026-10-25
+(\texttt{NOISE\_REPORT.pdf}).
+\item Rife, D. C. and Boorstyn, R. R. (1974), Single-tone parameter
+estimation from discrete-time observations, \emph{IEEE Trans. Inf. Theory}
+20, 591--598.
+\item Nita, G. M. and Gary, D. E. (2010), The generalized spectral kurtosis
+estimator, \emph{MNRAS Letters} 406, L60--L64.
+\item Frost, O. L. (1972), An algorithm for linearly constrained adaptive
+array processing, \emph{Proc. IEEE} 60, 926--935.
+\item Hines, C. O. (1960), Internal atmospheric gravity waves at
+ionospheric heights, \emph{Can. J. Phys.} 38, 1441--1481.
+\item Davies, K. (1990), \emph{Ionospheric Radio}, Peter Peregrinus
+(Breit--Tuve and Martyn theorems, secant law, HF Doppler).
+\item Frissell, N. A., et al. (2022), First observations of large scale
+traveling ionospheric disturbances using automated amateur radio receiving
+networks, \emph{Geophys. Res. Lett.} 49, e2022GL097879.
+\item Collins, K., et al. (2023), Crowd-sourced Doppler measurements of
+time standard stations demonstrating ionospheric variability, \emph{Earth
+Syst. Sci. Data} 15, 1403--1418.
+\end{itemize}
+
+\end{document}
