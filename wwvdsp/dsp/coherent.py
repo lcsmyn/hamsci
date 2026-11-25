@@ -24,11 +24,12 @@ exactly on a null, while T = 1 s leaves a ripple that repeats every 16 blocks.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from fractions import Fraction
 from typing import Sequence
 
 import numpy as np
+
+from .phasors import Phasors
 
 _NOISE_BINS = np.arange(6, 41)
 """Bins either side of the tone used for the noise estimate (in units of 1/T)."""
@@ -49,50 +50,6 @@ def baseband_offset(signal_hz: float, tuned_hz: float, sign: int = 1) -> float:
     return sign * (signal_hz - tuned_hz)
 
 
-@dataclass(frozen=True)
-class Phasors:
-    """Result of integrating ``n_tones`` tones over ``n_blocks`` blocks."""
-
-    time_s: np.ndarray
-    """Block centre times, seconds from the first sample. Shape (n_blocks,)."""
-    phasor: np.ndarray
-    """Complex amplitude of each tone. Shape (n_blocks, n_tones)."""
-    noise_density: np.ndarray
-    """Noise power per Hz next to each tone, input units squared. Same shape."""
-    variance_factor: float
-    """Phasor noise variance divided by noise density (1/T for no window)."""
-
-    @property
-    def amplitude(self) -> np.ndarray:
-        return np.abs(self.phasor)
-
-    @property
-    def phase(self) -> np.ndarray:
-        """Phase in radians, wrapped to (-pi, pi]."""
-        return np.angle(self.phasor)
-
-    @property
-    def cn0_dbhz(self) -> np.ndarray:
-        """Carrier-to-noise-density ratio in dB-Hz."""
-        with np.errstate(divide="ignore"):
-            return 10 * np.log10(self.amplitude**2 / self.noise_density)
-
-    @property
-    def sigma_phase(self) -> np.ndarray:
-        """Expected rms phase error of each phasor, radians (high-SNR formula)."""
-        with np.errstate(divide="ignore"):
-            return np.sqrt(self.noise_density * self.variance_factor / 2) / self.amplitude
-
-    @staticmethod
-    def concatenate(parts: Sequence["Phasors"]) -> "Phasors":
-        return Phasors(
-            np.concatenate([p.time_s for p in parts]),
-            np.concatenate([p.phasor for p in parts]),
-            np.concatenate([p.noise_density for p in parts]),
-            parts[0].variance_factor,
-        )
-
-
 class CoherentIntegrator:
     """Streaming coherent integrator for a fixed set of tones.
 
@@ -102,8 +59,9 @@ class CoherentIntegrator:
     window:        "rect" (best in white noise) or "hann" (use when strong
                    signals a few Hz away leak into the result; costs 1.8 dB).
 
-    Feed samples with ``process`` in pieces of any size. Samples must be
-    consecutive: if the source drops samples, start a new integrator.
+    Feed samples with ``process`` in pieces of any size; the result is the
+    ``Phasors`` that later stages take. Samples must be consecutive: if the
+    source drops samples, call ``flush`` and start again.
     """
 
     def __init__(
@@ -151,6 +109,11 @@ class CoherentIntegrator:
         self._pending = np.empty(0, dtype=np.complex128)
         self._blocks_done = 0
 
+    def flush(self) -> Phasors:
+        """End of a run: drop any partial block and restart time at zero."""
+        self.reset()
+        return Phasors.empty(self.offsets_hz, self.block_seconds, self.variance_factor)
+
     def process(self, x: np.ndarray) -> Phasors:
         """Add consecutive samples; return phasors for every block completed."""
         x = np.asarray(x)
@@ -171,7 +134,8 @@ class CoherentIntegrator:
         first = self._blocks_done
         self._blocks_done += n_blocks
         time_s = (first + np.arange(n_blocks) + 0.5) * self.block_seconds - 0.5 / self.sample_rate
-        return Phasors(time_s, phasor, noise, self.variance_factor)
+        return Phasors(time_s, phasor, noise, self.variance_factor,
+                       self.offsets_hz.copy(), self.block_seconds)
 
     def _integrate(self, blocks: np.ndarray, index: np.ndarray):
         phasor = np.empty((blocks.shape[0], self.n_tones), dtype=np.complex128)
