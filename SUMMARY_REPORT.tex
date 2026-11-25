@@ -16,7 +16,7 @@
 \title{WWV Doppler sensing of travelling ionospheric disturbances:\\
 signal processing, array design\\ and reflection-height requirements}
 \author{Design summary for the HF receiver network\\(TRX-Duo, MV89A reference, pilot tone)}
-\date{2026-11-24}
+\date{2026-11-24 (revised)}
 
 \begin{document}
 \maketitle
@@ -54,7 +54,7 @@ measured across the array. Height, incidence angle and a ray-traced geometry
 matrix all drop out (Section~\ref{sec:velocity}).
 \item \textbf{Two stations are enough} if each has two antennas on the two
 ADC channels and the two antenna pairs point in different directions. A
-30~m antenna pair sees a typical TID gradient at roughly 100:1 signal to
+30~m antenna pair sees a typical TID gradient at roughly 50:1 signal to
 noise (Section~\ref{sec:two}).
 \item \textbf{The vertical wave number $k_z$} comes from the Doppler lag
 between two bands that reflect at different heights. Its sign needs no
@@ -62,8 +62,13 @@ height information. Its magnitude needs the height \emph{difference} between
 the bands to a few km (Section~\ref{sec:kz}).
 \item \textbf{WWV second ticks} measure group delay. The arrival-time
 difference between bands gives the virtual-height difference with the
-unknown emission time cancelled, at about $\pm 2$~km per minute of averaging
-(Section~\ref{sec:ticks}).
+unknown emission time cancelled, at about $\pm 2$~km per minute of averaging.
+Both bands share one ADC time base, so the band difference needs no pulsed
+pilot (Section~\ref{sec:ticks}).
+\item \textbf{Elevation angle} also gives virtual height, at about 15~km per
+degree on this path, without knowing WWV's emission time. It is limited by
+antenna phase calibration and by ionospheric tilts, and is best used to
+calibrate the tick timing (Section~\ref{sec:elev}).
 \item \textbf{Height error budget} (Monte Carlo, path midpoint 790~km from
 the Point Arguello ionosonde): the ionosonde alone gives $\Delta h$ to
 10--12~km, which is not good enough. Fitting a profile to the station's own
@@ -139,6 +144,18 @@ least-squares line over $N$ seconds gives
 \sigma_f = \frac{\sigma_\phi}{2\pi}\sqrt{\frac{12}{N(N^2-1)}} ,
 \end{equation}
 which is 0.40~mHz at $N=5$ and 0.14~mHz at $N=10$.
+
+Worked example for $N=5$ at $-90$~dBm: $C/N_0 = 39$~dB-Hz $= 7943$~Hz, so
+$\sigma_\phi = 1/\sqrt{2\times7943} = 7.9$~mrad per 1~s sample. The slope
+error of a least-squares line is
+$\sigma_\phi/\sqrt{\sum_i (t_i-\bar t)^2}$, and for sample times
+$-2,\dots,2$~s the sum is 10~s$^2$. That gives 2.5~mrad/s, and dividing by
+$2\pi$ gives 0.40~mHz. The Cram\'er--Rao bound for 5~s of continuous
+observation, $\frac{1}{2\pi}\sqrt{6/((C/N_0)T^3)}$, is 0.39~mHz, so the
+five-sample fit loses about 2\,\%. The error falls as $N^{-3/2}$ because a
+longer window both averages more samples and lengthens the lever arm. The
+figure assumes white noise that is independent from second to second, a
+constant frequency over the window and a steady signal level.
 
 \item \textbf{Kalman filter or smoother.} State: phase, frequency, frequency
 rate. Measurement: the 1~s phase with variance $\sigma_i^2$. The process
@@ -304,9 +321,14 @@ $\alpha$. That yields only the trace velocity along the baseline,
 $V/\cos(\alpha-\beta)$: speed and direction cannot be separated. The
 requirement is two non-parallel baselines, not three sites.
 
-Short baselines are sufficient. The noise report's example TID (about
-170~rad across 15~km) is a gradient of about 0.011~rad/m, or 0.34~rad over
-30~m, against about 3.5~mrad of noise in 10~s at $-90$~dBm.
+Short baselines are sufficient. Take the noise report's example TID: 0.2~Hz
+Doppler amplitude, 30~min period, 200~km wavelength, hence 111~m/s.
+Eq.~\eqref{eq:vg} gives a gradient amplitude of
+$2\pi\times0.2/(2\times111) \approx 0.0057$~rad/m, which is about 85~rad
+across 15~km and 0.17~rad over 30~m, against about 3.5~mrad of noise in
+10~s at $-90$~dBm. (An earlier version of this report used the noise
+report's 170~rad across 15~km, which is too large by a factor of 2; see
+Section~\ref{sec:nr92}.)
 
 \begin{center}
 \begin{tabular}{L{38mm}L{30mm}L{42mm}L{32mm}}
@@ -451,20 +473,127 @@ At $-90$~dBm with residential noise and near-full tick modulation: about
 25~$\mu$s per tick, about 3~$\mu$s per band per minute, about 5~$\mu$s on
 the band difference, or $\Delta h' \approx \pm2$~km.
 
+The arrival time cannot be read off as the clock cycle on which the tick
+appears. At the ADC rate the signal-to-noise ratio is about $-39$~dB per
+sample, so the tick is visible only after filtering to a few kHz, and the
+arrival time comes from fitting the filtered waveform with interpolation
+between samples. The envelope alone is too blunt for fine timing (expected
+to be several times worse than the tone-phase figure; not calculated).
+Correlate each band against a clean 5~ms, 1~kHz template rather than the
+two noisy bands against each other.
+
 \subsection{Calibration and limits}
 \begin{itemize}
-\item \textbf{Receiver delay per band:} amplitude-modulate the pilot with a
-tick-like burst synthesised from the MV89A and inject it on every band.
+\item \textbf{Receiver delay per band.} Both bands come from the same ADC
+stream, so they share one time base and the band difference needs no pulsed
+pilot. What remains is the envelope delay of each band's analogue path:
+a few ns of difference for a wideband front end (amplifier, coax, 30~MHz
+low-pass), and about 1~$\mu$s (0.5~km) if a narrow preselector of
+$Q\approx33$ is fitted per band, which a one-time bench measurement
+covers. An earlier version of this report called for a pulsed pilot and
+overstated this term.
+\item \textbf{Digital side.} Both down-converter channels must be decimated
+from the same sample counter with the same decimation phase, or carry
+timestamps from it. If their filters differ, subtract the known delay
+difference.
 \item \textbf{Transmitter delay difference:} unknown but constant; it biases
 $\Delta h'$, not its variation. Ask NIST or calibrate against an ionosonde.
 \item \textbf{Absolute $h'$} additionally needs WWV's emission time to a few
-microseconds (3~km is about 6~$\mu$s).
+microseconds (3~km is about 6~$\mu$s) and the receiver's total delay. A
+pulsed pilot would measure the latter; long averages of elevation angle
+(Section~\ref{sec:elev}) can calibrate both at once.
 \item \textbf{Virtual is not true height.} The wave slows most near
 reflection, so $\Delta h' \ne \Delta h_\mathrm{true}$, by up to tens of km.
 Convert by fitting a parametric profile (Section~\ref{sec:mc}).
 \item \textbf{Multipath} is the main limit: reject minutes with a widened or
 double-peaked envelope, a poor phase fit, or more than one Doppler line.
 \end{itemize}
+
+%------------------------------------------------------------------
+\section{Virtual height from elevation angle}\label{sec:elev}
+
+\subsection{Geometry}
+For one hop reflecting above the path midpoint, the elevation $\varepsilon$
+at the receiver fixes the virtual height:
+\begin{equation}
+R + h' = \frac{R\cos\varepsilon}{\cos(\varepsilon+\varphi)}, \qquad
+\varphi = \frac{D}{2R} = 0.118~\mathrm{rad},
+\end{equation}
+with Earth radius $R$ and ground range $D=1508$~km. An elevation of
+$14.6^\circ$ corresponds to $h'=250$~km, and the noise report's assumed
+$18^\circ$ to 303~km. The sensitivity is
+\begin{equation}
+\frac{\dd h'}{\dd\varepsilon} = \frac{R\sin\varphi}{\cos^2(\varepsilon+\varphi)}
+\approx 15~\mathrm{km\ per\ degree},
+\end{equation}
+so 3~km of height needs about $0.2^\circ$. This is the same virtual height
+that the tick delay measures, and it still needs the profile fit to become
+a true height.
+
+\subsection{Measuring elevation}
+A baseline pointing at WWV has phase $\phi_b = kB\cos\varepsilon$, so
+$\dd\phi_b/\dd\varepsilon = kB\sin\varepsilon$. An azimuth error of a degree
+or so is then negligible.
+
+\begin{center}
+\begin{tabular}{lL{30mm}L{32mm}L{48mm}}
+\toprule
+Baseline (10~MHz) & Phase per degree of elevation & Random error, 60~s &
+Cost of $1^\circ$ of uncalibrated antenna phase\\
+\midrule
+30~m & $1.6^\circ$ & about 0.8~km & about 10~km\\
+300~m & $16^\circ$ & under 0.1~km & about 1~km\\
+15~km & $780^\circ$ & negligible & negligible; 1~ns of clock error is about
+0.06~km\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Noise is not the limit. The limits are:
+\begin{itemize}
+\item \textbf{Antenna phase calibration} on the 30~m pair. The pilot removes
+cable and receiver delays but not differences between the antennas or the
+ground under them, typically several degrees.
+\item \textbf{Fringe ambiguity} on 300~m and 15~km, which the shorter
+baseline must resolve (Section~\ref{sec:nr92}).
+\item \textbf{Clock synchronisation} on 15~km; GPS common view at 1--3~ns is
+enough.
+\item \textbf{Tilts.} The geometry assumes horizontal layers. A tilted
+reflecting surface changes elevation without changing height: $1^\circ$ of
+arrival-angle wander during a TID reads as a false 15~km height swing.
+Average over an hour or more for a mean height; elevation alone cannot give
+minute-by-minute height during a TID.
+\item \textbf{Mode mixing} corrupts it; apply the usual rejection flags.
+\end{itemize}
+
+\subsection{Use with the ticks}
+
+\begin{center}
+\begin{tabular}{L{38mm}L{50mm}L{50mm}}
+\toprule
+ & Tick group delay & Elevation\\
+\midrule
+Absolute $h'$ & needs WWV emission time and transmitter delay & needs
+antenna phase calibration\\
+$\Delta h'$ between bands & about $\pm2$~km per minute & limited by
+calibration differences between bands\\
+Affected by tilts & weakly & strongly\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{enumerate}
+\item \textbf{Elevation calibrates the ticks.} Averaged over many quiet
+hours, elevation gives the absolute $h'$ and so fixes the unknown constant
+in the tick timing. The ticks then give absolute $h'$ each minute, which
+fitting method B of Section~\ref{sec:mc} needs.
+\item \textbf{Their difference measures tilt.} Once both are calibrated,
+elevation-derived height minus tick-derived height is the along-path tilt
+of the layer.
+\end{enumerate}
+This has not been simulated. A first test is to log the 30~m pair's phase on
+a quiet night and check that the implied height is plausible (250--350~km)
+and stable.
 
 %------------------------------------------------------------------
 \section{Reflection-height error budget}\label{sec:mc}
@@ -587,6 +716,92 @@ second (Pedersen) ray appears; flag those periods.
 \end{itemize}
 
 %------------------------------------------------------------------
+\section{Notes on noise report section 9.2}\label{sec:nr92}
+
+Section 9.2 of the noise report lists what three sites about 15~km apart
+measure at 10~MHz. The numbers were rechecked here.
+
+\subsection{Observables}
+\begin{itemize}
+\item \textbf{Three Doppler records:} independent noise gives
+$10\log_{10}3 = 4.8$~dB, and the sites rarely fade together.
+\item \textbf{Two baseline phases:}
+$\phi_{ij} = kB\cos\varepsilon\cos(\alpha-\beta)$, with elevation
+$\varepsilon$, ray azimuth $\alpha$ and baseline azimuth $\beta$. Two
+non-parallel baselines give the arrival direction; this is the gradient
+$\g$ of Section~\ref{sec:velocity}.
+\item \textbf{Closure phase} $\phi_{12}+\phi_{23}+\phi_{31}$: anything
+belonging to one station (clock, cable, antenna phase) enters once with
+each sign and cancels. It is zero for a single ray, so it detects multipath
+and irregularities without calibration.
+\end{itemize}
+
+\subsection{Table entries}
+
+\begin{center}
+\begin{tabular}{L{48mm}L{96mm}}
+\toprule
+Entry & Origin\\
+\midrule
+500 fringes; 100~ns per fringe & $B/\lambda = 15\,000/30$; one carrier cycle
+at 10~MHz\\
+$kB = 3142$~rad & $2\pi\times500$\\
+Elevation, 971~rad/rad & $kB\sin\varepsilon$ for a baseline along the path;
+implies $\varepsilon\approx18^\circ$\\
+Azimuth, 2988~rad/rad & $kB\cos\varepsilon$ for a baseline across the path\\
+$1^\circ$ of wander = 17~rad & $971\times0.01745$ (elevation case)\\
+TID: 170~rad, 90~mHz & see below; believed too large by a factor of 2\\
+Closure floor: 44 / 15~$\mu$rad at 10 / 100~s & first-order station noise
+cancels, leaving the $1/(\mathrm{SNR}_A\mathrm{SNR}_B)$ term; that formula
+gives about 49 / 15~$\mu$rad\\
+Second ray at 0.1 / 0.3: 25 / 230~mrad & up to about $2.6a^2$ for relative
+amplitude $a$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{TID entry.} A 0.2~Hz Doppler amplitude at a 30~min period
+is a phase amplitude of $0.2\times1800 = 360$~rad. The noise report
+multiplies by the phase of a 200~km wave across 15~km (0.47~rad). Moving a
+receiver by $d$ moves the reflection point by only $d/2$, so 7.5~km should
+be used, giving about \textbf{85~rad and 47~mHz}. Eq.~\eqref{eq:vg} gives
+the same 85~rad.
+
+\noindent\textbf{Second-ray entry.} With one instantaneous sample the
+closure phase is zero even with two rays, because each station still has a
+single complex voltage. It becomes non-zero only when the cross-products
+are averaged over $N$ seconds and the rays differ in Doppler by more than
+about $1/N$~Hz; the cross terms then average away and each baseline keeps a
+term of size $a^2$.
+
+\subsection{Sagitta}
+The wavefront across 15~km is slightly curved:
+$s = (B/2)^2/(2R_c) \approx 35$~m $\approx 1.2\lambda$ for a curvature
+radius $R_c \approx 800$~km, the distance to the reflection point. For a
+flat mirror the radius would be the full path, about 1600~km, giving about
+18~m. Either is of order one fringe: it must be modelled for absolute
+direction, and being constant it does not affect TID work.
+
+\subsection{Clocks and the baseline ladder}
+Two free-running MV89As drift apart in phase by
+$2\pi f\sqrt2\,\tau\,\sigma_y(\tau)$: 0.15~mrad at 1~s, 11~mrad at 100~s,
+0.27~rad at 1000~s. GPS common view holds them to 1--3~ns (0.06--0.19~rad)
+beyond that.
+
+Phase is known only modulo one turn, and 15~km spans 500 turns. The 30~m
+pair ($B/\lambda=1$) is unambiguous; its phase times 10 predicts the 300~m
+phase (a 10~mrad error becomes 0.10~rad), and the 300~m phase times 50
+predicts the 15~km phase to 0.50~rad. The weak point is the 10~mrad
+($0.6^\circ$) needed on the 30~m pair, against antenna and ground
+differences of several degrees. The ladder is needed only for absolute
+arrival direction.
+
+\subsection{With two sites}
+The diversity gain is 3~dB, the single long baseline gives one direction
+component, and there is no closure phase between sites. Three antennas at
+one site (option A) recover a closure phase on short baselines.
+
+%------------------------------------------------------------------
 \section{Recommended order of work}
 
 \begin{enumerate}
@@ -599,8 +814,9 @@ producing phase and Doppler at each antenna. Use it to fix the sign
 convention, test height independence and the symmetry factor, and size the
 effect of antenna mismatch and baseline angle.
 \item Option A or B for full $\V_h$ and $\kk_h$.
-\item Tick group-delay measurement with a pulsed pilot; add a 20~MHz
-channel and log its availability.
+\item Tick group-delay difference between bands (no pulsed pilot needed);
+log the 30~m pair's phase along the WWV direction for elevation; add a
+20~MHz channel and log its availability.
 \item Sign of $k_z$ from band lags; magnitude at night first, then by day
 when 20~MHz is open.
 \item Validate against GNSS detrended-TEC maps, ionosonde height
@@ -617,10 +833,15 @@ The copy of \texttt{profile\_err.py} in this repository runs all three
 cases but has not been rerun since the cases were merged back into one
 script; the night results were produced with $f_oF_2=5.5$~MHz.
 \item \textbf{Taken from the noise report:} noise floors, phase noise per
-second, LCMV simulation figures, the 170~rad TID example.
-\item \textbf{Estimated, not simulated:} tick timing precision; the
-gradient signal-to-noise on a 30~m baseline; the three-band improvement
-with 20~MHz; the symmetry-factor range.
+second, LCMV simulation figures, the parameters of the example TID.
+\item \textbf{Corrected since the first version:} the TID differential
+phase (85~rad, not 170~rad, across 15~km) and the 30~m signal-to-noise
+that followed from it (50:1, not 100:1); the pulsed pilot is no longer
+required for band differences.
+\item \textbf{Estimated, not simulated:} tick timing precision; analogue
+delay differences between bands; the gradient signal-to-noise on a 30~m
+baseline; the elevation method and its error figures; the three-band
+improvement with 20~MHz; the symmetry-factor range.
 \item \textbf{Judgement:} the assumed differences between Point Arguello and
 the midpoint profile; how often $f_oF_2$ exceeds 9~MHz.
 \item \textbf{Not verified:} that the WWV 1~kHz tick tone is phase-locked to
