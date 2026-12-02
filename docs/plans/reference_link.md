@@ -454,6 +454,36 @@ DDC (2 beacons)    --> CodeIntegrator x2 ---+--> join_columns
    agree to the noise); and a borrowed GPSDO at one offsite station for a
    day if available.
 
+## Simulation results (test 1)
+
+`wwvdsp/sim/link.py`, run by `scripts/simulate_link.py`, simulates the link
+at the phasor level for a day: two MV89A-class clocks (transmitter, base),
+station A on a crystal, station B on independent Pluto and Ham It Up
+crystals (2 and 10 ppm), chain and antenna drifts with a day of temperature
+and a 3 h rain shower, tone steering from the beacons, and noise at the
+plan's C/N0. Samples, the code tracker, echoes and slips are not modelled.
+Findings, 24 h, seed 0:
+
+- **The clocks are removed block by block.** The 5 s frequency error of the
+  corrected WWV phase is the thermal limit, 0.385 mHz at 39 dB-Hz, at every
+  band at both stations, and the whole-day bias is below 0.03 $\mu$Hz. Tone
+  steering from the beacon line holds every tone, including B's
+  kilohertz-offset tones, with no unwrapping failures.
+- **One beacon fails at B, as predicted.** Scaling a single beacon by
+  $f/f_R$ leaves the Ham It Up's wander: errors of hundreds of hertz at every
+  band but $f_R$. At A a single beacon still removes the crystal.
+- **Skipping the base subtraction** leaves the transmitter chain and puts
+  the station on the transmitter's clock instead of the base's.
+- **The slow residual comes from propagation, not the chains.** Outside the
+  rain only noise is left. Chain and base-antenna curvature contribute under
+  0.5 mrad. During the rain the 300 s-mean error reaches 5 to 13 mrad, all
+  of it from two assumed terms: the azimuth-dependent part of the
+  transmitter's wet detuning (5 mrad rms per beacon) and the soil change in
+  path delay (0.05 ns rms per path). The line's extrapolation weights
+  amplify both toward 5 and 25 MHz. Both values are guesses; field test 6
+  should measure them, from the A minus B difference of the corrected
+  beacons during rain.
+
 ## Files
 
 | File | Change |
@@ -464,13 +494,13 @@ DDC (2 beacons)    --> CodeIntegrator x2 ---+--> join_columns
 | `wwvdsp/tx/beacon.py` | new: baseband generator for two beacons, staggered ID keying |
 | `wwvdsp/adc/sdr_transceiver.py` | new: client for the transmit path |
 | `wwvdsp/adc/pluto.py` | new: client for the PlutoSky R2 DDC channels |
-| `scripts/simulate_link.py` | the three-station simulation of test 1 |
+| `wwvdsp/sim/link.py`, `scripts/simulate_link.py` | the three-station simulation of test 1 (done) |
+| `tests/test_link_simulation.py` | checks of the simulation's claims (done) |
 | `tests/test_code.py`, `tests/test_reference.py` | new |
 
 ## Order of work
 
-1. The simulation (test 1): settles the line model, the noise factors and
-   the stage interfaces, with no hardware.
+1. The simulation (test 1): done, see "Simulation results".
 2. `Phasors` fields, `join_columns`, `SubtractReference`, `LineReference`,
    tested on the simulation.
 3. `ReferenceCode` and `CodeIntegrator` with the sky-wave and cross-lock

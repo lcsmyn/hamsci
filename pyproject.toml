@@ -8,6 +8,7 @@ dependencies = ["numpy"]
 [project.optional-dependencies]
 dev = ["pytest"]
 plot = ["matplotlib"]
+sim = ["scipy"]
 
 [build-system]
 requires = ["setuptools>=68"]
