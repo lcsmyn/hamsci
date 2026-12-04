@@ -1,9 +1,12 @@
-"""Tests for frequency from the slope of phase."""
+"""Tests for frequency from the slope of phase (the PhaseSlope stage)."""
 
 import numpy as np
 import pytest
 
-from wwvdsp.dsp import CoherentIntegrator, FrequencyEstimates, PhaseSlope, Phasors
+from types import SimpleNamespace
+
+from wwvdsp.dsp import CoherentIntegrator, PhaseSlope, Phasors, Pipeline, run
+from wwvdsp.dsp import frequency as F
 
 T = 1.024
 
@@ -21,8 +24,10 @@ def make(n, freq=0.0123, amp=1.0, n0=1.0 / 7943, rng=None, offsets=(0.0,), phase
 
 
 def measure(ph, **kw):
-    m = PhaseSlope(**kw)
-    return FrequencyEstimates.concatenate([m.process(ph), m.flush()])
+    """Per-window results, read back from the stage's output."""
+    out = run(PhaseSlope(**kw), ph)
+    w = F.windows(out)
+    return SimpleNamespace(n_windows=w["time_s"].size, out=out, **w)
 
 
 def theory(sigma_phi, n):
@@ -42,7 +47,6 @@ def test_precision_matches_the_report():
     assert np.std(r.freq_hz) == pytest.approx(expected, rel=0.05)
     assert np.mean(r.freq_hz) == pytest.approx(0.0123, abs=3 * expected / np.sqrt(4000))
     assert np.mean(r.chi2) == pytest.approx(1, rel=0.05)
-    assert r.window_seconds == pytest.approx(5 * T)
 
 
 def test_window_length_scales_as_n_to_the_three_halves():
@@ -136,20 +140,61 @@ def test_invalid_and_weak_blocks_and_gaps():
     assert np.isnan(r.freq_hz[1, 0])
 
 
+def test_phasors_pass_through_with_estimates_per_block():
+    rng = np.random.default_rng(9)
+    ph = make(23, rng=rng, offsets=(0.0, 4882.8125))
+    out = run(PhaseSlope(window_s=5 * T, columns=[1]), ph)
+    assert np.array_equal(out.phasor, ph.phasor) and np.array_equal(out.valid, ph.valid)
+    assert np.array_equal(out.time_s, ph.time_s)
+    # Four whole windows; the last three blocks have none.
+    assert out.info[F.WINDOW].tolist() == [0] * 5 + [1] * 5 + [2] * 5 + [3] * 5 + [-1] * 3
+    assert np.flatnonzero(out.info[F.CENTRE]).tolist() == [2, 7, 12, 17]
+    assert out.info[F.TIME][7] == pytest.approx(ph.time_s[7])
+    # Every block of a window carries its values; column 0 not measured.
+    f = out.info[F.FREQ]
+    assert (f[5:10, 1] == f[7, 1]).all() and np.isnan(f[:, 0]).all() and np.isnan(f[20:, 1]).all()
+    assert (out.info[F.VALID][:20, 1]).all() and not out.info[F.VALID][:, 0].any()
+
+
+def test_overlapping_windows_take_the_nearest_centre():
+    ph = make(12, rng=np.random.default_rng(10))
+    out = run(PhaseSlope(window_s=5 * T, hop_s=2 * T, reject_sigma=None), ph)
+    # Windows start at 0, 2, 4, 6 (centres 2, 4, 6, 8; the last covers 6 to
+    # 10). A tie goes to the later window; block 11 is in none.
+    assert out.info[F.WINDOW].tolist() == [0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, -1]
+    assert np.flatnonzero(out.info[F.CENTRE]).tolist() == [2, 4, 6, 8]
+
+
+def test_a_stage_in_a_pipeline_with_the_kalman_filter():
+    from wwvdsp.dsp import KalmanDoppler
+    from wwvdsp.dsp import kalman as K
+    ph = make(5 * 200, rng=np.random.default_rng(11))
+    out = run(Pipeline([PhaseSlope(window_s=5 * T), KalmanDoppler()]), ph)
+    assert F.FREQ in out.info and K.FREQ in out.info
+    w = F.windows(out)
+    k = out.info[K.FREQ][out.info[F.CENTRE]]
+    assert np.abs(w["freq_hz"][50:] - k[50:]).max() < 5 * np.median(w["sigma_hz"])
+
+
 def test_streaming_matches_one_shot():
     rng = np.random.default_rng(8)
     ph = make(203, rng=rng, offsets=(0.0, 4882.8125))
-    whole = measure(ph, window_s=5 * T, hop_s=2 * T)
-    m = PhaseSlope(window_s=5 * T, hop_s=2 * T)
+    whole = run(PhaseSlope(window_s=5 * T, hop_s=2 * T, context_s=10 * T), ph)
+    m = PhaseSlope(window_s=5 * T, hop_s=2 * T, context_s=10 * T)
     parts, pos = [], 0
     for size in (0, 1, 4, 50, 0, 100, 48):
         parts.append(m.process(ph.blocks(slice(pos, pos + size))))
         pos += size
     parts.append(m.flush())
-    s = FrequencyEstimates.concatenate(parts)
-    assert pos == 203 and s.n_windows == whole.n_windows == (203 - 5) // 2 + 1
-    assert np.allclose(s.freq_hz, whole.freq_hz, rtol=0, atol=1e-15)
-    assert np.allclose(s.time_s, whole.time_s)
+    s = Phasors.concatenate(parts)
+    assert pos == 203 and s.n_blocks == 203
+    assert np.array_equal(s.time_s, ph.time_s) and np.array_equal(s.phasor, ph.phasor)
+    for key in (F.FREQ, F.SIGMA_FREQ, F.CHI2, F.N_USED, F.WINDOW, F.CENTRE):
+        assert np.array_equal(s.info[key], whole.info[key], equal_nan=True), key
+    assert F.windows(s)["time_s"].size == (203 - 5) // 2 + 1
+    # Blocks come out late by the context, not more.
+    m2 = PhaseSlope(window_s=5 * T, context_s=10 * T)
+    assert m2.process(ph.blocks(slice(0, 30))).n_blocks == 15
 
 
 def test_bad_arguments():

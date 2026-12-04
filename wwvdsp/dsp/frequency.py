@@ -1,4 +1,35 @@
-"""Frequency as the slope of phase, with inverse-variance weighting.
+"""Stage: frequency as the slope of phase, with inverse-variance weighting.
+
+``PhaseSlope`` is a ``Stage``: the phasors pass through unchanged, and each
+block gains, in ``info``, the estimate of the window it belongs to. It is a
+check with no prior on the ionosphere (unlike ``KalmanDoppler``, whose
+``rate_noise`` is one): use it to tune that prior on real recordings, and
+where independent estimates are wanted. Give it measured phases (put it
+before ``KalmanDoppler``, or run that with ``replace_phase=False``), since
+filtered phases are correlated from block to block.
+
+``info`` gains, per tone (columns not measured NaN, 0 or False)::
+
+    slope_freq_hz       fitted frequency, Hz, relative to the tone's offset
+    slope_sigma_hz      its rms error from the blocks' sigma_i
+    slope_phase         fitted phase at the window centre, rad, wrapped
+    slope_chi2          weighted scatter about the line per degree of freedom
+    slope_n_used        blocks used in the fit
+    slope_n_rejected    blocks dropped as outliers
+    slope_valid         the window could be fitted
+
+and per block::
+
+    slope_window        index of the window the block takes its values
+                        from, from 0 in a run; -1 for none (the partial
+                        window at the end of a run, or between windows)
+    slope_time_s        that window's centre time
+    slope_centre        True at one block per window (its centre block):
+                        the rows holding independent estimates
+
+With overlapping windows (``hop_s`` shorter than ``window_s``) a block takes
+the window whose centre is nearest. ``windows(ph)`` collects one row per
+window.
 
 Over a short window the phase of a tone is a straight line whose slope is
 its frequency. Fitting that line by least squares to the block phasors gives
@@ -35,85 +66,55 @@ blocks), as for any measurement from these phasors.
 ``chi2`` is the weighted scatter about the line relative to the sigma_i. It
 is about 1 when the noise estimate explains the scatter; well above 1 means
 multipath, a changing frequency or underestimated noise, and ``sigma_hz``
-should then be multiplied by sqrt(chi2).
+should then be multiplied by sqrt(chi2) (``windows`` gives that as
+``sigma_hz_scaled``).
+
+Latency: a window is measured once ``context_s`` of blocks after it have
+arrived, so blocks are released that much late; ``flush`` releases the
+rest.
 """
 
 from __future__ import annotations
 
-import dataclasses
-from dataclasses import dataclass
 from typing import Sequence
 
 import numpy as np
 
 from .phasors import Phasors
 
+FREQ = "slope_freq_hz"
+SIGMA_FREQ = "slope_sigma_hz"
+PHASE = "slope_phase"
+CHI2 = "slope_chi2"
+N_USED = "slope_n_used"
+N_REJECTED = "slope_n_rejected"
+VALID = "slope_valid"
+WINDOW = "slope_window"
+TIME = "slope_time_s"
+CENTRE = "slope_centre"
 
-@dataclass(frozen=True)
-class FrequencyEstimates:
-    """Frequency of some tones in consecutive windows.
+_PER_TONE = {FREQ: np.nan, SIGMA_FREQ: np.nan, PHASE: np.nan, CHI2: np.nan,
+             N_USED: 0, N_REJECTED: 0, VALID: False}
 
-    Frequencies are relative to each tone's offset (the Doppler, plus any
-    tuning error). Windows without enough usable blocks are NaN and invalid.
-    """
 
-    time_s: np.ndarray
-    """Window centre times, seconds. Shape (n_windows,)."""
-    freq_hz: np.ndarray
-    """Fitted frequency. (n_windows, n_tones)."""
-    sigma_hz: np.ndarray
-    """Its rms error from the blocks' sigma_i. Same shape."""
-    phase: np.ndarray
-    """Fitted phase at the window centre, rad, wrapped. Same shape."""
-    amplitude: np.ndarray
-    """Inverse-variance weighted mean amplitude of the blocks used. Same shape."""
-    chi2: np.ndarray
-    """Weighted scatter about the line per degree of freedom. Same shape."""
-    n_used: np.ndarray
-    """Blocks used in the fit. Same shape."""
-    n_rejected: np.ndarray
-    """Blocks dropped as outliers. Same shape."""
-    valid: np.ndarray
-    """False where the window could not be fitted. Same shape."""
-    offsets_hz: np.ndarray
-    """Offset of each tone in the stream, Hz. Shape (n_tones,)."""
-    columns: np.ndarray
-    """Which ``Phasors`` column each tone came from. Shape (n_tones,)."""
-    window_seconds: float
-    """Length of one window."""
-
-    @property
-    def n_windows(self) -> int:
-        return self.time_s.size
-
-    @property
-    def sigma_hz_scaled(self) -> np.ndarray:
-        """``sigma_hz`` scaled up by the observed scatter when that is larger."""
-        return self.sigma_hz * np.sqrt(np.maximum(self.chi2, 1.0))
-
-    def replace(self, **changes) -> "FrequencyEstimates":
-        return dataclasses.replace(self, **changes)
-
-    @staticmethod
-    def concatenate(parts: Sequence["FrequencyEstimates"]) -> "FrequencyEstimates":
-        """Join consecutive pieces of one run."""
-        parts = list(parts)
-        if not parts:
-            raise ValueError("nothing to concatenate")
-        first = parts[0]
-        if any(not np.array_equal(p.columns, first.columns) for p in parts):
-            raise ValueError("pieces have different tones")
-        names = ("time_s", "freq_hz", "sigma_hz", "phase", "amplitude", "chi2",
-                 "n_used", "n_rejected", "valid")
-        return first.replace(**{n: np.concatenate([getattr(p, n) for p in parts]) for n in names})
+def windows(ph: Phasors) -> dict:
+    """One row per window from ``PhaseSlope``'s output: the ``info``
+    entries at the window centre blocks, without the ``slope_`` prefix,
+    every column (those not measured NaN), plus ``time_s`` (window
+    centres), ``window`` and ``sigma_hz_scaled`` (``sigma_hz`` scaled up by
+    the observed scatter when that is larger)."""
+    if CENTRE not in ph.info:
+        raise ValueError("no PhaseSlope output in these phasors")
+    rows = np.flatnonzero(ph.info[CENTRE])
+    out = {k[len("slope_"):]: ph.info[k][rows] for k in _PER_TONE}
+    out["time_s"] = ph.info[TIME][rows]
+    out["window"] = ph.info[WINDOW][rows]
+    out["sigma_hz_scaled"] = out["sigma_hz"] * np.sqrt(np.maximum(out["chi2"], 1.0))
+    return out
 
 
 class PhaseSlope:
-    """Measures frequency in windows of ``window_s`` from a stream of ``Phasors``.
-
-    Like ``DopplerAnalyzer`` it reads ``Phasors`` (normally after
-    ``PilotReference``) and returns its own type, so it goes at the end of a
-    pipeline.
+    """Stage: frequency in windows of ``window_s``, added to ``info``.
 
     window_s:      window length; rounded to a whole number of blocks.
     hop_s:         time between window starts; default ``window_s``, giving
@@ -126,12 +127,10 @@ class PhaseSlope:
                    leave-one-out residual, scaled up by the scatter around
                    the window; None to keep every block.
     context_s:     time either side of a window used to measure that scatter.
-                   Results lag the input by this much; near the ends of a run
-                   the context is shorter.
+                   Blocks are released this much late; near the ends of a
+                   run the context is shorter.
     min_fraction:  fraction of a window's blocks that must remain for a fit
                    (at least 3 blocks).
-
-    Partial windows at the end of a run are dropped.
     """
 
     def __init__(
@@ -162,7 +161,7 @@ class PhaseSlope:
         self.context_s = float(context_s)
         self.min_fraction = float(min_fraction)
         self._layout = None
-        self._pending = None
+        self._template = None
 
     # -- set-up -------------------------------------------------------------
 
@@ -170,7 +169,7 @@ class PhaseSlope:
         layout = (tuple(ph.offsets_hz), ph.block_seconds)
         if layout == self._layout:
             return
-        if self._pending is not None and self._pending.n_blocks:
+        if self._layout is not None and self._seen:
             raise ValueError("tones or block length changed in the middle of a run")
         cols = list(range(ph.n_tones)) if self.columns is None else self.columns
         if not cols or any(not 0 <= c < ph.n_tones for c in cols):
@@ -183,58 +182,112 @@ class PhaseSlope:
         self.min_blocks = max(3, int(np.ceil(self.min_fraction * self.n_blocks)))
         self.context_blocks = int(round(self.context_s / T)) if self.reject_sigma is not None else 0
         self._cols = np.array(cols)
-        self._offsets = ph.offsets_hz[self._cols].copy()
         self._layout = layout
         self._template = ph.blocks(slice(0, 0))
         self.reset()
 
-    def _empty(self) -> FrequencyEstimates:
-        z = np.zeros((0, self._cols.size))
-        return FrequencyEstimates(np.zeros(0), z, z, z, z, z, z.astype(int), z.astype(int),
-                                  z.astype(bool), self._offsets, self._cols,
-                                  self.n_blocks * self._layout[1])
-
-    # -- stream interface ---------------------------------------------------
+    # -- stage interface ----------------------------------------------------
 
     def reset(self) -> None:
         """Forget held-back blocks; the next block starts a new run."""
-        if self._layout is not None:
-            self._pending = self._template
-            self._history = 0  # blocks of context kept before the next window
+        if self._layout is None:
+            return
+        self._buf = self._template
+        self._buf_start = 0       # run index of the buffer's first block
+        self._seen = 0            # blocks received in this run
+        self._released = 0        # blocks returned in this run
+        self._next_w = 0          # next window to measure
+        self._results = {}        # window -> (centre time, per-tone dict)
 
-    def process(self, ph: Phasors) -> FrequencyEstimates:
-        """Add consecutive blocks; return every window whose context is complete."""
+    def process(self, ph: Phasors) -> Phasors:
+        """Add consecutive blocks; return those whose windows are measured."""
         self._configure(ph)
-        self._pending = Phasors.concatenate([self._pending, ph])
-        return self._emit(self.context_blocks)
+        self._template = ph.blocks(slice(0, 0))
+        self._buf = Phasors.concatenate([self._buf, ph])
+        self._seen += ph.n_blocks
+        self._measure_ready(final=False)
+        return self._release(final=False)
 
-    def flush(self) -> FrequencyEstimates:
-        """End of a run: return the windows still held back, drop the partial
-        window and start again."""
+    def flush(self) -> Phasors:
+        """End of a run: measure the windows still possible, return the
+        blocks held back (the partial window's without estimates) and start
+        again."""
         if self._layout is None:
             raise RuntimeError("flush called before any phasors were processed")
-        out = self._emit(0)
+        self._measure_ready(final=True)
+        out = self._release(final=True)
         self.reset()
         return out
 
-    # -- internals ----------------------------------------------------------
+    # -- windows ------------------------------------------------------------
 
-    def _emit(self, after: int) -> FrequencyEstimates:
-        """Measure every window with ``after`` blocks available beyond it."""
-        ph, n, hop, c = self._pending, self.n_blocks, self.hop_blocks, self.context_blocks
-        room = ph.n_blocks - self._history - n - after
-        n_windows = room // hop + 1 if room >= 0 else 0
-        if n_windows == 0:
-            return self._empty()
-        starts = self._history + hop * np.arange(n_windows)
-        out = self._measure(ph, starts)
-        nxt = self._history + hop * n_windows
-        keep_from = max(0, nxt - c)
-        self._pending = ph.blocks(slice(keep_from, None))
-        self._history = nxt - keep_from
-        return out
+    def _measure_ready(self, final: bool) -> None:
+        n, hop, c = self.n_blocks, self.hop_blocks, self.context_blocks
+        # Second differences need one block beyond the context.
+        after = 0 if final else (c + 1 if c else 0)
+        ws = []
+        w = self._next_w
+        while w * hop + n + after <= self._seen:
+            ws.append(w)
+            w += 1
+        if not ws:
+            return
+        starts = np.array(ws) * hop - self._buf_start
+        time_s, res = self._measure(self._buf, starts)
+        for i, w in enumerate(ws):
+            self._results[w] = (time_s[i], {k: v[i] for k, v in res.items()})
+        self._next_w = ws[-1] + 1
 
-    def _measure(self, ph: Phasors, starts: np.ndarray) -> FrequencyEstimates:
+    def _assign(self, b: int) -> int:
+        """Window block ``b`` takes its values from, or -1."""
+        n, hop = self.n_blocks, self.hop_blocks
+        lo = max(0, -(-(b - n + 1) // hop))
+        hi = min(b // hop, self._next_w - 1)
+        if lo > hi:
+            return -1
+        w = int(np.floor((b - (n - 1) / 2) / hop + 0.5))
+        return min(max(w, lo), hi)
+
+    def _release(self, final: bool) -> Phasors:
+        hop, n, c = self.hop_blocks, self.n_blocks, self.context_blocks
+        stop = self._seen if final else min(self._seen, self._next_w * hop)
+        if stop <= self._released:
+            return self._template
+        a, b = self._released - self._buf_start, stop - self._buf_start
+        out = self._buf.blocks(slice(a, b))
+        k = out.n_blocks
+        info = dict(out.info)
+        for key, fill in _PER_TONE.items():
+            dtype = bool if key == VALID else (int if key in (N_USED, N_REJECTED) else float)
+            info[key] = np.full((k, out.n_tones), fill, dtype=dtype)
+        window = np.full(k, -1)
+        centre = np.zeros(k, dtype=bool)
+        time_s = np.full(k, np.nan)
+        for i in range(k):
+            blk = self._released + i
+            w = self._assign(blk)
+            if w < 0:
+                continue
+            window[i] = w
+            t, vals = self._results[w]
+            time_s[i] = t
+            centre[i] = blk == w * hop + (n - 1) // 2
+            for key, v in vals.items():
+                info[key][i, self._cols] = v
+        info.update({WINDOW: window, TIME: time_s, CENTRE: centre})
+        self._released = stop
+
+        # Keep what later windows and releases need: the unreleased blocks,
+        # and the next window's context with one block before it.
+        keep = min(self._released, self._next_w * hop - (c + 1 if c else 0))
+        keep = max(keep, self._buf_start)
+        self._buf = self._buf.blocks(slice(keep - self._buf_start, None))
+        self._buf_start = keep
+        first_needed = max(0, -(-(self._released - n + 1) // hop))
+        self._results = {w: r for w, r in self._results.items() if w >= first_needed}
+        return out.replace(info=info)
+
+    def _measure(self, ph: Phasors, starts: np.ndarray):
         cols, n, c = self._cols, self.n_blocks, self.context_blocks
         T = ph.block_seconds
         z = ph.phasor[:, cols]
@@ -248,7 +301,7 @@ class PhaseSlope:
         centre = times.mean(axis=1)
 
         shape = (starts.size, cols.size)
-        out = {k: np.full(shape, np.nan) for k in ("freq", "sigma", "phase", "amp", "chi2")}
+        out = {k: np.full(shape, np.nan) for k in (FREQ, SIGMA_FREQ, PHASE, "amp", CHI2)}
         n_used = np.zeros(shape, dtype=int)
         n_rej = np.zeros(shape, dtype=int)
         for w, s0 in enumerate(starts):
@@ -265,13 +318,11 @@ class PhaseSlope:
                 r = self._fit_window(t[ok], z[rows, k][ok], sigma[rows, k][ok], T, scale)
                 if r is None:
                     continue
-                (out["freq"][w, k], out["sigma"][w, k], out["phase"][w, k],
-                 out["amp"][w, k], out["chi2"][w, k], n_used[w, k], n_rej[w, k]) = r
-
-        valid = np.isfinite(out["freq"])
-        return FrequencyEstimates(
-            centre, out["freq"], out["sigma"], out["phase"], out["amp"], out["chi2"],
-            n_used, n_rej, valid, self._offsets, cols, n * T)
+                (out[FREQ][w, k], out[SIGMA_FREQ][w, k], out[PHASE][w, k],
+                 out["amp"][w, k], out[CHI2][w, k], n_used[w, k], n_rej[w, k]) = r
+        del out["amp"]
+        out.update({N_USED: n_used, N_REJECTED: n_rej, VALID: np.isfinite(out[FREQ])})
+        return centre, out
 
     @staticmethod
     def _second_differences(time_s, z, sigma, usable, T):

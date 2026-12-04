@@ -151,6 +151,27 @@ class Received:
     ideal: np.ndarray | None = None
     """For offsite stations: what the corrected WWV phase should be,
     (n, n_wwv), up to a constant."""
+    steer: np.ndarray | None = None
+    """Steering phase, (n, n_tones); None where the station does not steer."""
+    start_s: float = 0.0
+    """The station's own clock reading at the start of its first block."""
+    cn0_dbhz: np.ndarray | None = None
+    """C/N0 of each tone, (n_tones,)."""
+
+    def to_phasors(self, block_seconds):
+        """The measurement as the receiver's ``Phasors``: residual phasors,
+        steering phase in ``info``, block times on the station's own clock
+        from ``start_s`` (``epoch_s``), RF frequencies in ``center_hz``."""
+        from ..dsp.phasors import STEER_PHASE, Phasors
+
+        n, m = self.phase.shape
+        steer = np.zeros((n, m)) if self.steer is None else self.steer
+        z = np.exp(1j * (self.phase - steer))
+        n0 = np.broadcast_to(10 ** (-np.asarray(self.cn0_dbhz) / 10), (n, m)).copy()
+        info = {} if self.steer is None else {STEER_PHASE: steer}
+        return Phasors((np.arange(n) + 0.5) * block_seconds, z, n0, 1 / block_seconds,
+                       np.zeros(m), block_seconds, info=info,
+                       center_hz=self.freq_hz.copy(), epoch_s=self.start_s)
 
 
 # --------------------------------------------------------------------------
@@ -232,7 +253,7 @@ def track(true_phase, sigma, freq_hz, beacon_cols, step, rng, acq_error_hz, gain
             nu_b = nu_b + gain * (inc / (2 * np.pi * step) - nu_b)
         nu = nu_b[0] + (nu_b[1] - nu_b[0]) * (freq_hz - f1) / (f2 - f1)
         s = s + 2 * np.pi * nu * step
-    return steer + np.unwrap(resid, axis=0)
+    return steer, np.unwrap(resid, axis=0)
 
 
 def sigma_phase(cn0_dbhz, step):
@@ -286,20 +307,23 @@ def simulate(cfg: LinkConfig = LinkConfig()):
     a0 = chain_on_grid(rng.integers(2**32))
 
     # Base: MV89A, chain removed by its pilots, antenna a0 left.
-    t0 = block_times(x["base"], grid, n_blocks, T, rng.uniform(0, T))
+    start0 = rng.uniform(0, T)
+    t0 = block_times(x["base"], grid, n_blocks, T, start0)
     x0 = np.interp(t0, grid, x["base"])[:, None]
     p0 = sky(t0) - 2 * np.pi * freq * x0 + a0(freq, t0)
     p0[:, bcols] = (2 * np.pi * f_b * np.interp(t0, grid, x["tx"])[:, None]
                     + path("base")(t0) - 2 * np.pi * f_b * x0 + a0(f_b, t0))
     noise = sigma * (rng.standard_normal(p0.shape) + 1j * rng.standard_normal(p0.shape))
     p0 = np.unwrap(np.angle(np.exp(1j * p0) + noise), axis=0)
-    base = Received("base", t0, p0, freq, wcols, bcols)
+    cn0 = np.concatenate([np.full(f_w.size, cfg.wwv_cn0), cfg.beacon_cn0])
+    base = Received("base", t0, p0, freq, wcols, bcols, start_s=start0, cn0_dbhz=cn0)
 
     stations = []
     for name in ("A", "B"):
         ck = chain_on_grid(rng.integers(2**32))
         clock = x["A"] if name == "A" else x["pluto"]
-        tk = block_times(clock, grid, n_blocks, T, 5.0 + rng.uniform(0, T))
+        start = 5.0 + rng.uniform(0, T)
+        tk = block_times(clock, grid, n_blocks, T, start)
         xk = np.interp(tk, grid, clock)[:, None]
         if name == "A":
             rx = -2 * np.pi * freq * xk
@@ -309,12 +333,13 @@ def simulate(cfg: LinkConfig = LinkConfig()):
         true = sky(tk) + rx + ck(freq, tk)
         true[:, bcols] += (2 * np.pi * f_b * np.interp(tk, grid, x["tx"])[:, None]
                            + path(name)(tk) - sky(tk)[:, bcols])
-        meas = track(true, sigma, freq, bcols, T, rng, cfg.acquisition_error_hz, cfg.steer_gain)
+        steer, resid = track(true, sigma, freq, bcols, T, rng, cfg.acquisition_error_hz, cfg.steer_gain)
         w1, w2 = line_weights(f_b, f_w)
         a0_b = a0(f_b, tk)
         ideal = (sky(tk)[:, wcols] - 2 * np.pi * f_w * np.interp(tk, grid, x["base"])[:, None]
                  + w1 * a0_b[:, :1] + w2 * a0_b[:, 1:])
-        stations.append(Received(name, tk, meas, freq, wcols, bcols, ideal))
+        stations.append(Received(name, tk, steer + resid, freq, wcols, bcols, ideal,
+                                 steer=steer, start_s=start, cn0_dbhz=cn0))
     return base, stations
 
 
