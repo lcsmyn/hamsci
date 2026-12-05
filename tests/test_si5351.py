@@ -17,15 +17,27 @@ class FakeI2C:
     def __init__(self, status=0x00):
         self.reg = {0: status, 149: 0x80, 177: 0x00}  # spread spectrum on, to be cleared
         self.writes = []
+        self.drop = {}  # register -> number of writes to it that are lost
+        self.unlocked_reads = 0  # status reads after a PLL reset that show both PLLs unlocked
 
     def writeto_mem(self, addr, reg, data):
         assert addr == si5351.ADDR
         for i, value in enumerate(data):
-            self.reg[reg + i] = value
             self.writes.append((reg + i, value))
+            if self.drop.get(reg + i):
+                self.drop[reg + i] -= 1
+                continue
+            self.reg[reg + i] = value
+        if reg == 177:
+            self.after_reset = self.unlocked_reads
+
+    after_reset = 0
 
     def readfrom_mem(self, addr, reg, n):
         assert addr == si5351.ADDR
+        if reg == 0 and self.after_reset:
+            self.after_reset -= 1
+            return bytes([self.reg[0] | 0x60])
         return bytes(self.reg.get(reg + i, 0) for i in range(n))
 
 
@@ -83,7 +95,7 @@ def test_setup_registers():
     # 81 and 87 are odd: the PLLs must not be put in integer mode (AN619 3.2.1)
     assert reg[22] == 0x80 and reg[23] == 0x80
     assert reg[3] == 0xFA  # CLK0 and CLK2 enabled, the rest off
-    assert reg[177] == 0xA0  # both PLLs reset
+    assert reg[177] == 0xAC  # both PLLs reset, the data sheet's value
     # the outputs come on only after the PLL reset
     order = [r for r, _ in i2c.writes]
     assert order.index(177) < len(order) - 1 - order[::-1].index(3)
@@ -173,3 +185,55 @@ def test_bad_arguments():
         si.set_output(0, 0, 81)
     with pytest.raises(ValueError):
         si.set_output(0, 0, 4)
+
+
+def test_a_lost_write_is_repeated():
+    i2c = FakeI2C()
+    i2c.drop = {30: 1, 16: 2}
+    si = si5351.Si5351(i2c)
+    si.setup({0: 10_125_000, 2: 18_125_000})
+    assert si.rewrites >= 2 and si.verify() == []
+    assert i2c.reg[16] == 0x4F and i2c.reg[3] == 0xFA
+
+
+def test_a_register_that_will_not_take_the_value_raises():
+    i2c = FakeI2C()
+    i2c.drop = {30: 99}
+    si = si5351.Si5351(i2c)
+    with pytest.raises(OSError):
+        si.setup({0: 10_125_000})
+    assert i2c.reg.get(3) == 0xFF  # the outputs were never enabled
+
+
+def test_no_write_during_system_initialization():
+    i2c = FakeI2C(status=0x80)
+    si = si5351.Si5351(i2c)
+    with pytest.raises(OSError):
+        si.reset()
+    assert i2c.writes == []
+
+
+def test_outputs_wait_for_lock():
+    i2c = FakeI2C()
+    i2c.unlocked_reads = 7
+    si = si5351.Si5351(i2c)
+    si.setup({0: 10_125_000, 2: 18_125_000})
+    assert si.lock_s is not None and si.lock_s >= si5351.LOCK_HOLD
+    assert i2c.after_reset == 0 and i2c.reg[3] == 0xFA
+
+    i2c = FakeI2C()
+    si = si5351.Si5351(i2c)
+    si.reset()
+    i2c.reg[0] = 0x20  # PLL A never locks
+    si.set_pll(0, 81)
+    si.set_output(0, 0, 80)
+    assert not si.reset_plls() and si.lock_s is None
+
+
+def test_setup_leaves_outputs_off_without_lock(monkeypatch):
+    monkeypatch.setattr(si5351, "LOCK_TIMEOUT", 0.1)
+    i2c = FakeI2C()
+    i2c.unlocked_reads = 10_000
+    si = si5351.Si5351(i2c)
+    si.setup({0: 10_125_000, 2: 18_125_000})
+    assert i2c.reg[3] == 0xFF and not si.locked()

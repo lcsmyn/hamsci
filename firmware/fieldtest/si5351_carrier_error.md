@@ -1,8 +1,9 @@
 # The Si5351 carrier error on the transmit board
 
-Record of the investigation of 2026-12-04 and 2026-12-05, before any change
-to the board's power routing. Everything here was measured with the transmit
-stage unpowered and the XOR B inputs low. Observations and interpretation
+Record of the investigation of 2026-12-04 and 2026-12-05. Findings 1 to 13
+are from before any change to the board; finding 14 is after the first
+rework. Everything here was measured with the transmit stage unpowered and
+the XOR B inputs low. Observations and interpretation
 are kept apart: the tables are observations.
 
 ## Where it stands
@@ -41,12 +42,21 @@ are kept apart: the tables are observations.
 - Why $\times 76 \div 42$ is so much worse than $\times 87 \div 48$.
 - Whether anything changes with the transmit stage powered or during a burst.
 
+**After the first rework (2026-12-05, finding 14)**
+
+Three changes at once: the old crystal pad on XB cut off, a shield over the
+whole Si5351 breakout (not yet grounded), and the supply wiring rerouted.
+The steady error of findings 5, 11 and 12 did not appear in 82 programmings.
+A new symptom did: isolated seconds with a large excess count on all three
+outputs together, with the status flags SYS_INIT, LOL_A and LOL_B latched.
+It is not known which of the three changes did either.
+
 **Next**
 
-The user is rerouting the supply to the Si5351 breakout board. After that:
-the basic check, `experiments/six_runs.py` and
-`experiments/ref_copy_divided.py` several times, then the 30 minute run of
-finding 4 for a direct comparison.
+The user grounds the shield. Then the same checks again
+(`experiments/six_runs.py`, `experiments/ref_copy_divided.py`), a watch of
+register 1 for the new events, and the 30 minute run of finding 4 for a
+direct comparison.
 
 ## The hardware as it is
 
@@ -316,6 +326,126 @@ The old pair was in a clean spell here, also at 8 mA. The reference copy
 through $\div 8$ is a detector of extra edges that does not depend on the
 PLLs or on the GPS beyond the gate, and resolves about one edge in a few
 seconds.
+
+### 14. After the first rework: the steady error is gone, single-second events are new
+
+Logs: `six_runs_rework1.txt`, `ref_copy_divided_rework1.txt`. Board as
+reworked by the user on 2026-12-05: old crystal pad on XB cut off, shield
+over the whole breakout board (floating, not grounded), supply rerouted.
+The MV89A had been powered up shortly before.
+
+`six_runs.py`, three passes (18 programmings, CLK1 off):
+
+| Setting | Before (finding 5) | After |
+|---|---|---|
+| old pair | within 2 Hz | CLK0 $-1$ to $+2$ Hz, CLK2 $-2$ to $+4$ Hz |
+| $\times 76 \div 42$, bits off | $+17.6$ ppm | CLK0 $-1$ to $+1$ Hz, CLK2 $0$ Hz |
+| $\times 76 \div 42$, PLL B bit on | $+20.1$ ppm | CLK0 $-1$ to $+1$ Hz, CLK2 $0$ to $+2$ Hz |
+| $\times 76 \div 42$, both bits on | $+1170$ ppm | CLK0 $-1$ to $0$ Hz, CLK2 $0$ Hz (2 of 3; the third gave no counts) |
+
+`ref_copy_divided.py`, two passes (64 programmings, 3 seconds each, both
+bits on, reference copy on CLK1 through $\div 1, 2, 128, 8$). Before the
+rework 28 of 32 programmings were more than 1 ppm high. After it:
+
+- 53 programmings: every second within one count on all three outputs, and
+  no flag.
+- 2 programmings with one second a little high on all three, no flag:
+  CLK0 $+14$, CLK1($\div 8$) $+2$, CLK2 $+28$ Hz; and CLK0 $+13$,
+  CLK1($\div 2$) $+6$, CLK2 $+24$ Hz. The seconds on either side are clean.
+- 5 programmings with one or two seconds far high on all three, and
+  register 1 reading 0xE0 (SYS_INIT, LOL_B, LOL_A) at the end:
+
+  | CLK1 divider | CLK0 Hz | CLK1 Hz | CLK2 Hz |
+  |---|---|---|---|
+  | $\div 128$ | $+9028$ | $+106$ | $+17212$ |
+  | $\div 128$ | $+54234$, $+7766$ | $+1061$, $+173$ | $+99748$, $+14238$ |
+  | $\div 2$ | $+16160$ | $+8550.5$ | $+26314$ |
+  | $\div 8$ | $+31096$ | $+9656.4$ | $+63916$ |
+  | $\div 2$ | $+114440$ | $+58853.5$ | $+209000$ |
+
+  The other seconds of the same programmings are clean, and register 52
+  read back as written afterwards.
+- 2 programmings with all three seconds clean but register 1 = 0xE0.
+- 1 programming with no counts, 1 with a single second (clean).
+
+Seven of these eleven irregular programmings fall between numbers 13 and 24
+of the second pass, about 70 seconds.
+
+With the outputs off afterwards: register 1 was cleared, read 0x00 after
+5 s and 0xE0 after 10 s. A following watch of 150 s (outputs off, both PLLs
+running, polled every 50 ms) saw no event, and no I2C error.
+
+**Drive strength after the rework** (`drive_events.py`, `drive_events_rework1.txt`).
+Programmed once ($\times 81 \div 80$, $\times 76 \div 42$, both bits on,
+reference copy through $\div 8$), then 30 s blocks in turn with no PLL
+reset: all outputs at 2 mA, all at 8 mA, all outputs disabled. Five rounds,
+register 1 polled every 20 ms.
+
+| State | Watched | Flag events | Seconds counted | Seconds off by more than 3 counts |
+|---|---|---|---|---|
+| 2 mA | 150 s | 0 | 140 | 0 |
+| 8 mA | 150 s | 0 | 140 | 8 |
+| outputs disabled | 150 s | 0 | | |
+
+The 8 seconds are one run in the second 8 mA block, with no flag: CLK0
+$+3871, +13958, +13524, +13849, +13958, +9328, +7754, +1973$ Hz, the
+reference copy and CLK2 in step (at the peak $+1401$ ppm on the reference
+copy, $+1379$ and $+1380$ ppm on the carriers). It started and ended with
+no reset and no change of setting. That is the old error (no flag, lasting
+seconds, reference copy through $\div 8$ high), now seen once at 8 mA and
+not at 2 mA. The flagged events were not reproduced in these 450 s.
+
+The flags: register 1 = 0xE0 is bit 7 SYS_INIT_STKY (the chip was in its
+system initialization, as at power-up), bit 6 LOL_B_STKY and bit 5
+LOL_A_STKY (each PLL lost lock). Bit 3, LOS_XTAL_STKY (reference lost), was
+not set. They are latched bits: something happened since the last clear;
+register 0 (the live flags) read 0x01, nothing set, each time it was read.
+
+What differs from the old error: before the rework the status flags were
+never set, the error held for seconds or minutes, and the reference copy
+through $\div 2$ read low. Now the flags are set, the excess lasts one or
+two seconds, and the $\div 2$ copy reads high. Not known: whether these
+events come from handling the board or the floating shield, from a contact
+in the new supply wiring or the reference connection, or from something
+else; and which of the three changes removed the steady error.
+
+## The programming sequence (reviewed 2026-12-05, not yet run on the board)
+
+Checked against the data sheet (Si5351A/B/C-B rev 1.3, figure 10, "I2C
+Programming Procedure") while the board was being reworked.
+
+```mermaid
+flowchart TD
+    A["Wait until SYS_INIT is clear"] --> B["Disable outputs: register 3 = 0xFF"]
+    B --> C["Power down drivers: registers 16 to 23 = 0x80"]
+    C --> D["Write the configuration: source, load capacitance, PLL and divider parameters, output control"]
+    D --> E["Read every written register back"]
+    E --> F["Reset both PLLs: register 177 = 0xAC"]
+    F --> G["Poll register 0 until ready and locked for 50 ms without a break"]
+    G --> H["Clear register 1, enable the outputs: register 3"]
+```
+
+What all tests up to finding 14 did, and what `si5351.py` does now:
+
+| Step | Before | Now |
+|---|---|---|
+| Order of steps | as figure 10 | the same |
+| PLL reset value | register 177 read, then written with 0xA0 set | 0xAC, the value in figure 10 (AN619 only says to leave the other bits "as default") |
+| After the PLL reset | 10 ms, then outputs enabled, lock not looked at | outputs enabled only after lock has held for 50 ms; if it does not within 1 s they stay off |
+| Each register write | written, checked only where a test called `verify()` | SYS_INIT checked first, 1 ms pause, read back, up to 3 tries |
+| Between steps | no pause | 10 ms |
+| I2C clock | 100 kHz | 50 kHz (`fieldtest.I2C_HZ`) |
+
+No fault was found in the old sequence: the order was the data sheet's, no
+I2C error was ever seen, and the registers always read back as written.
+The one real difference is the PLL reset value. The step in figure 10 for
+the interrupt masks (register 2) is left out: it serves the INTR pin, which
+the Si5351A does not have.
+
+Other limits from the same data sheet: power-up to a valid output is 2 ms
+typical, 10 ms maximum; XA and XB must stay within $-0.5$ to $+1.3$ V
+(absolute maximum); every VDDO pin must be powered before or together with
+VDD; one 0.1 to 1 µF capacitor at each supply pin.
 
 ## Interpretation (not proven)
 

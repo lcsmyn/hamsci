@@ -8,3 +8,5 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 test_data/
+uv.lock
+firmware/plutosky/plutoddc

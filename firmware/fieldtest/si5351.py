@@ -4,6 +4,14 @@ Each output is ref * a / d with a an integer PLL multiplier (15..90) and d an
 even integer output divider, so every frequency is an exact rational multiple
 of the reference. Register map and rules: Skyworks AN619.
 
+Programming follows the data sheet's procedure (Si5351A/B/C-B rev 1.3,
+figure 10): outputs disabled, drivers powered down, the new configuration
+written, both PLLs reset with register 177 = 0xAC, outputs enabled. It is
+done slowly on purpose, since it happens once: the chip must be out of
+system initialization before every write, every write is read back, there
+is a pause after each, and the outputs are enabled only after the PLLs have
+reported lock without a break for LOCK_HOLD.
+
 The caller passes a machine.I2C (anything with readfrom_mem and writeto_mem).
 """
 
@@ -14,6 +22,14 @@ VCO_MIN = 600_000_000
 VCO_MAX = 900_000_000
 A_MIN, A_MAX = 15, 90  # PLL multiplier
 D_MIN, D_MAX = 6, 2048  # output divider, even (4 needs another mode)
+
+PLL_RESET = 0xAC  # register 177: both PLLs, the value of the data sheet's figure 10
+WRITE_GAP = 0.001  # seconds between a write and its read-back
+WRITE_TRIES = 3  # writes of one register before giving up
+STEP_GAP = 0.01  # seconds between the steps of the procedure
+POLL = 0.005  # seconds between status polls
+LOCK_HOLD = 0.05  # seconds the PLLs must report lock without a break
+LOCK_TIMEOUT = 1.0  # seconds to wait for that (power-up to valid output is 10 ms at most)
 
 
 def plan(ref, f):
@@ -41,17 +57,50 @@ class Si5351:
         self.load_pf = load_pf
         self.plls = {}  # pll (0 = A, 1 = B) -> multiplier, as last set
         self.shadow = {}  # register -> the value last written
+        self.rewrites = 0  # writes that had to be repeated (bus error or wrong read-back)
+        self.lock_s = None  # how long the last reset_plls() waited for lock; None if it gave up
 
     def r(self, reg, n=None):
         """Read one register (an int), or n in one transfer (bytes)."""
         data = self.i2c.readfrom_mem(self.addr, reg, n or 1)
         return data if n else data[0]
 
+    def wait_ready(self):
+        """Wait until the chip is out of system initialization; OSError after one second.
+
+        AN619: registers should not be read or written during initialization.
+        """
+        for _ in range(int(1.0 / POLL)):
+            if not self.r(0) & 0x80:
+                return
+            time.sleep(POLL)
+        raise OSError("Si5351 stuck in SYS_INIT")
+
     def w(self, reg, data):
-        """Write one register (an int) or several from reg up (bytes)."""
+        """Write one register (an int) or several from reg up (bytes), and read it back.
+
+        Waits for the chip to be ready first. A bus error or a wrong
+        read-back is retried (counted in self.rewrites); OSError if the
+        register still does not hold the value after WRITE_TRIES writes.
+        """
         if isinstance(data, int):
             data = bytes([data])
-        self.i2c.writeto_mem(self.addr, reg, data)
+        got = None
+        for _ in range(WRITE_TRIES):
+            try:
+                self.wait_ready()
+                self.i2c.writeto_mem(self.addr, reg, data)
+                time.sleep(WRITE_GAP)
+                got = bytes(self.i2c.readfrom_mem(self.addr, reg, len(data)))
+            except OSError as e:
+                got = e
+            if got == data:
+                break
+            self.rewrites += 1
+        else:
+            if isinstance(got, OSError):
+                raise got
+            raise OSError("Si5351 register %d: wrote %s, reads %s" % (reg, list(data), list(got)))
         for i, value in enumerate(data):
             self.shadow[reg + i] = value
 
@@ -96,18 +145,19 @@ class Si5351:
         return bool(self.r(1) & self._fault_mask())
 
     def reset(self):
-        """Outputs off and powered down, reference source set, spread spectrum off."""
-        tries = 0
-        while self.r(0) & 0x80:
-            tries += 1
-            if tries > 200:  # one second
-                raise OSError("Si5351 stuck in SYS_INIT")
-            time.sleep(0.005)
+        """Outputs off and powered down, reference source set, spread spectrum off.
+
+        The first two steps of the data sheet's procedure. Its third, the
+        interrupt masks of register 2, is for the INTR pin of the Si5351C.
+        """
+        self.wait_ready()
         self.shadow = {}
         self.plls = {}
         self.w(3, 0xFF)  # all outputs disabled
+        time.sleep(STEP_GAP)
         for reg in range(16, 24):
             self.w(reg, 0x80)  # powered down
+        time.sleep(STEP_GAP)
         self.w(15, 0x0C if self.src == "clkin" else 0x00)  # both PLLs' source
         cap = {6: 0x40, 8: 0x80, 10: 0xC0}[self.load_pf]
         self.w(183, cap | 0x12)
@@ -140,9 +190,30 @@ class Si5351:
         self.w(16 + clk, 0x40 | (pll << 5) | 0x0C | drive)
 
     def reset_plls(self):
-        """Reset both PLLs, which also aligns the outputs. Needed after set_pll."""
-        self.i2c.writeto_mem(self.addr, 177, bytes([self.r(177) | 0xA0]))
-        time.sleep(0.01)
+        """Reset both PLLs, which also aligns the outputs, and wait for lock. Needed after set_pll.
+
+        Returns True once the chip is ready, the reference is present and
+        the PLLs in use (both, if none was set) have reported lock without a
+        break for LOCK_HOLD; False if that has not happened in LOCK_TIMEOUT.
+        The latched status bits are cleared at the end.
+        """
+        self.wait_ready()
+        time.sleep(STEP_GAP)
+        self.i2c.writeto_mem(self.addr, 177, bytes([PLL_RESET]))  # the bits clear themselves
+        time.sleep(STEP_GAP)
+        mask = 0x80 | self._fault_mask() | (0 if self.plls else 0x60)
+        need = int(LOCK_HOLD / POLL)
+        good = polls = 0
+        self.lock_s = None
+        while polls < int(LOCK_TIMEOUT / POLL):
+            polls += 1
+            good = 0 if self.r(0) & mask else good + 1
+            if good >= need:
+                self.lock_s = STEP_GAP + polls * POLL
+                break
+            time.sleep(POLL)
+        self.clear_sticky()
+        return self.lock_s is not None
 
     def enable(self, clks):
         """Enable exactly these outputs (a list of 0..2)."""
@@ -157,7 +228,12 @@ class Si5351:
             self.w(reg, 0x80)
 
     def setup(self, freqs, drive_ma=8):
-        """Program freqs = {clk: Hz}, clk in 0..2. Returns {clk: (Hz, pll, vco, a, d)}."""
+        """Program freqs = {clk: Hz}, clk in 0..2. Returns {clk: (Hz, pll, vco, a, d)}.
+
+        The outputs are enabled only if the PLLs locked; if they did not,
+        the outputs stay disabled and locked() is False. OSError if a
+        register does not hold what was written.
+        """
         vcos, out = [], {}
         for clk in sorted(freqs):
             vco, a, d = plan(self.ref, freqs[clk])
@@ -172,6 +248,9 @@ class Si5351:
             self.set_pll(pll, vco // self.ref)
         for clk, (_, pll, _, _, d) in out.items():
             self.set_output(clk, pll, d, drive_ma)
-        self.reset_plls()
-        self.enable(list(out))
+        bad = self.verify()
+        if bad:
+            raise OSError("Si5351 registers changed after writing: %s" % bad)
+        if self.reset_plls():
+            self.enable(list(out))
         return out

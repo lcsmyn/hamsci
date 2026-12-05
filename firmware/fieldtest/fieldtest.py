@@ -30,6 +30,7 @@ CLK0_PIN, CLK2_PIN, PPS_PIN = 6, 4, 7
 CLK_PINS = {0: CLK0_PIN, 2: CLK2_PIN}
 XOR_B_PINS = (26, 27, 28, 29)
 I2C1_PAIRS = ((2, 3), (10, 11), (14, 15), (18, 19), (22, 23))  # (SDA, SCL)
+I2C_HZ = 50_000  # slow on purpose: the Si5351 is set up once (it takes 100 or 400 kbps)
 FREQS = {0: 10_125_000, 2: 18_125_000}
 
 # State machines 0..3 are on PIO0 and 4..7 on PIO1; each PIO holds 32
@@ -321,7 +322,7 @@ def find_si5351(quiet=False):
     for sda, scl in I2C1_PAIRS:
         name = "I2C1 SDA=GP%d SCL=GP%d" % (sda, scl)
         try:
-            i2c = I2C(1, sda=Pin(sda), scl=Pin(scl), freq=100_000, timeout=5000)
+            i2c = I2C(1, sda=Pin(sda), scl=Pin(scl), freq=I2C_HZ, timeout=5000)
             found = i2c.scan()
         except (OSError, ValueError) as e:
             if not quiet:

@@ -1,0 +1,28 @@
+block  0  2 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block  1  8 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block  2  off   flag events 0
+block  3  2 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+     142.0 s  [8 mA]  second off: CLK0 +3871  ref/8 +487.4  CLK2 +6928 Hz
+     143.0 s  [8 mA]  second off: CLK0 +13958  ref/8 +1751.4  CLK2 +24968 Hz
+     144.0 s  [8 mA]  second off: CLK0 +13524  ref/8 +1695.4  CLK2 +24200 Hz
+     145.0 s  [8 mA]  second off: CLK0 +13849  ref/8 +1734.4  CLK2 +24786 Hz
+     146.0 s  [8 mA]  second off: CLK0 +13958  ref/8 +1751.4  CLK2 +24980 Hz
+     147.0 s  [8 mA]  second off: CLK0 +9328  ref/8 +1167.4  CLK2 +16680 Hz
+     148.0 s  [8 mA]  second off: CLK0 +7754  ref/8 +966.4  CLK2 +13868 Hz
+     149.0 s  [8 mA]  second off: CLK0 +1973  ref/8 +249.4  CLK2 +3536 Hz
+block  4  8 mA  flag events 0   28 s counted, 8 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block  5  off   flag events 0
+block  6  2 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block  7  8 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block  8  off   flag events 0
+block  9  2 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block 10  8 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block 11  off   flag events 0
+block 12  2 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block 13  8 mA  flag events 0   28 s counted, 0 off by more than 3   medians: CLK0 +0  ref/8 +0.4  CLK2 +0 Hz
+block 14  off   flag events 0
+
+2 mA  150 s watched, 0 flag events;  140 s counted, 0 seconds off by more than 3
+8 mA  150 s watched, 0 flag events;  140 s counted, 8 seconds off by more than 3
+off   150 s watched, 0 flag events;    0 s counted, 0 seconds off by more than 3
+outputs off
