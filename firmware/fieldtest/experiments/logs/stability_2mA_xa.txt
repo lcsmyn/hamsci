@@ -1,0 +1,12 @@
+started 2026-12-05 01:26:15 PST
+stability test: 30 min, a line every 5 min, drive 2 mA, reference on CLK1; status at the start 0x01
+    5 min | CLK0 10124996.74 Hz (-0.322 ppm) -1/+2 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.16 Hz (-0.322 ppm) -1/+4 Hz | jumps 3  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   10 min | CLK0 10124996.70 Hz (-0.326 ppm) -1/+2 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.09 Hz (-0.326 ppm) -1/+5 Hz | jumps 6  ref jumps 0  ratio 1  pps 0  lock lost 0 s  no count 0
+   15 min | CLK0 10124996.68 Hz (-0.328 ppm) -1/+2 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.05 Hz (-0.328 ppm) -1/+4 Hz | jumps 13  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   20 min | CLK0 10124996.73 Hz (-0.323 ppm) -1/+3 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.15 Hz (-0.323 ppm) -1/+7 Hz | jumps 20  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   22 min: no count for 3 s (no PPS, or a carrier stopped)
+   22 min: no count for 3 s (no PPS, or a carrier stopped)
+   25 min | CLK0 10124996.73 Hz (-0.323 ppm) -1/+4 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.15 Hz (-0.323 ppm) -1/+7 Hz | jumps 21  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 2
+   30 min | CLK0 10124996.60 Hz (-0.336 ppm) -1/+2 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124993.91 Hz (-0.336 ppm) -1/+4 Hz | jumps 2  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+total 30 min | CLK0 10124996.69 Hz (-0.327 ppm) -1/+4 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.09 Hz (-0.327 ppm) -1/+7 Hz | jumps 65  ref jumps 0  ratio 1  pps 0  lock lost 0 s  no count 2
+Si5351 outputs off; the lines are also in stability_log.txt on the board

@@ -1,0 +1,5 @@
+no carriers, PLLs running                20 s  ref copy /8: -0.63 to +0.38 Hz, mean -0.025 Hz = -0.020 ppm = -0.2 extra reference edges a second
+old pair at 2 mA                         30 s  ref copy /8: -0.63 to +0.38 Hz, mean -0.058 Hz = -0.047 ppm = -0.5 extra reference edges a second | CLK0 -1 to +0 Hz (-0.046 ppm)  CLK2 -2 to +0 Hz (-0.018 ppm)
+old pair at 8 mA                         20 s  ref copy /8: -0.63 to +0.38 Hz, mean -0.075 Hz = -0.060 ppm = -0.6 extra reference edges a second | CLK0 -1 to +0 Hz (-0.044 ppm)  CLK2 -2 to +0 Hz (-0.017 ppm)
+no carriers again                        10 s  ref copy /8: -0.63 to +0.38 Hz, mean -0.025 Hz = -0.020 ppm = -0.2 extra reference edges a second
+outputs off

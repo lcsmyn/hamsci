@@ -1,0 +1,20 @@
+Pico 2 and Transmit Board:
+- I2C1 goes to clock synthesizer
+- Clock synth: 3 outputs:
+	- Clock 0, 1, 2
+	- We only use Clock 0 and 2.
+	- Clock 2 go to GP4.
+	- Clock 0 go to GP6. so that pico can read clock
+	- Pico overclock to 250 MHz --> PIO clock is 250 MHz
+	- Clock synthesizer using integer mode (i.e. rational number frequencies). SI-5351.
+- 2 batteries. Each battery has 2 purposes.
+	- First battery for Pico and GPS (but turn the switch when programming because energy comes from outside)
+	- Second battery for clock circuit (5351 has own LDO, can directly feed). Also feeding separate LDO (LT-4032), which feeds transmit circuit and analog frontend (basically the circuit that takes the mv89a output and sends it to clock synthesizer)
+- Pico communicates with GPS via UART1 (pin 8, 9. one is tx, one is rx. mostly rx for pico). pin 7 is pps (general purpose input output, not UART protocol).
+- Pico has GPS and SI as peripherals. Pico needs to output:
+	- 4 total XOR (1A, 2A, 3A, 4A, 1B, 2B, 3B, 4B)
+	- Clock 2 to pin 4 of pico, as well as 3A and 4A of XOR.
+	- Pin 27 Pico to 3B, Pin 26 to 4B.
+	- CLK 0 --> P6, 1A, 2A
+	- P28 --> 1B, P29 --> 2B
+- Total power supply: 12 V for mv89a, two small batteries.

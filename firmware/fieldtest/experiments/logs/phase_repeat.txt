@@ -1,0 +1,31 @@
+CLK1 off               CLK0     +0     -1   ref  +0  -1
+nor ph   8    3.3 ns   CLK0     -1     +0   ref  -1  +0
+nor ph   8    3.3 ns   CLK0     -1     +0   ref  -1  +0
+nor ph   8    3.3 ns   CLK0     +0     -1   ref  -1  +0
+nor ph   8    3.3 ns   CLK0     -1     +0   ref  +0  +0
+nor ph   8    3.3 ns   CLK0     -1     +0   ref  +0  -1
+nor ph   0    0.0 ns   CLK0     +0     -1   ref  -1  +0
+nor ph   0    0.0 ns   CLK0     -1     +0   ref  -1  +0
+nor ph   0    0.0 ns   CLK0     -1     +0   ref  +0  +0
+nor ph   0    0.0 ns   CLK0     +0     -1   ref  +0  -1
+nor ph   0    0.0 ns   CLK0     +0     -1   ref  +0  -1
+nor ph  32   13.3 ns   CLK0     +0     +0   ref  -1  +0
+nor ph  32   13.3 ns   CLK0     +0     -1   ref  -1  +0
+nor ph  32   13.3 ns   CLK0     -1     +0   ref  +0  -1
+nor ph  32   13.3 ns   CLK0    +32    +24   ref  +0  -1
+nor ph  32   13.3 ns   CLK0     +0     -1   ref  -1  +0
+nor ph   4    1.7 ns   CLK0     -1     +0   ref  -1  +0
+nor ph   5    2.1 ns   CLK0     +0     +0   ref  -1  +0
+nor ph   6    2.5 ns   CLK0     +0     -1   ref  +0  +0
+nor ph   7    2.9 ns   CLK0     -1     +0   ref  +0  -1
+nor ph   8    3.3 ns   CLK0     +0     +0   ref  +0  -1
+nor ph   9    3.8 ns   CLK0     +0     -1   ref  -1  +0
+nor ph  10    4.2 ns   CLK0     -1     +0   ref  -1  +0
+nor ph  11    4.6 ns   CLK0     +0     -1   ref  +0  -1
+nor ph  12    5.0 ns   CLK0     +0     -1   ref  +0  -1
+nor ph  13    5.4 ns   CLK0     -1     +0   ref  -1  +0
+nor ph   8    3.3 ns   CLK0     +0     -1   ref  -1  +0
+nor ph   0    0.0 ns   CLK0     +0     -1   ref  +0  -1
+nor ph  32   13.3 ns   CLK0   +341   +285   ref  +0  -1
+CLK1 off               CLK0     +0     -1   ref  -1  +0
+outputs off

@@ -1,0 +1,52 @@
+TEST 1: all at 2 mA. CLK0 x81 /80 and CLK2 x76 /42, both PLL integer bits on. CLK1 = copy of the reference.
+registers 16..18 4c 00 6c  22,23 c0 c0  183 d2  187 40  status 01
+second   CLK0 error Hz (ppm)     CLK1 ref copy error Hz     CLK2 error Hz (ppm)     1701*CLK2 - 3040*CLK0 (limit 4741)
+   0        +5.0 (    +0.5)      +0.0         +12.0 (    +0.7)     +2263
+   1        +6.0 (    +0.6)      -1.0         +12.0 (    +0.7)     -777
+   2        +3.0 (    +0.3)      +0.0          +8.0 (    +0.4)     +1539
+   3        +2.0 (    +0.2)      -1.0          +4.0 (    +0.2)     -2225
+   4        +3.0 (    +0.3)      +0.0          +8.0 (    +0.4)     +1539
+   5        +2.0 (    +0.2)      -1.0          +4.0 (    +0.2)     -524
+   6        +2.0 (    +0.2)      +0.0          +4.0 (    +0.2)     -524
+   7        +4.0 (    +0.4)      +0.0          +8.0 (    +0.4)     +1901
+   8        +3.0 (    +0.3)      -1.0          +8.0 (    +0.4)     +1539
+   9        +2.0 (    +0.2)      +0.0          +4.0 (    +0.2)     -2225
+  10        +3.0 (    +0.3)      +0.0          +8.0 (    +0.4)     +3240
+  11        +4.0 (    +0.4)      -1.0          +8.0 (    +0.4)     -1501
+  12        +5.0 (    +0.5)      +0.0         +10.0 (    +0.6)     +562
+  13        +4.0 (    +0.4)      -1.0          +8.0 (    +0.4)     +200
+  14        +0.0 (    +0.0)      +0.0          +0.0 (    +0.0)     +453
+  15        +2.0 (    +0.2)      -1.0          +4.0 (    +0.2)     -524
+  16        +3.0 (    +0.3)      +0.0          +4.0 (    +0.2)     -1863
+  17        +3.0 (    +0.3)      +0.0          +8.0 (    +0.4)     +1539
+  18        +0.0 (    +0.0)      -1.0          +0.0 (    +0.0)     -1248
+  19        +3.0 (    +0.3)      +0.0          +8.0 (    +0.4)     +3240
+  20        +3.0 (    +0.3)      -1.0          +4.0 (    +0.2)     -1863
+  21        +1.0 (    +0.1)      +0.0          +4.0 (    +0.2)     +815
+  22        +1.0 (    +0.1)      +0.0          +2.0 (    +0.1)     -886
+  23        +4.0 (    +0.4)      -1.0          +8.0 (    +0.4)     -1501
+  24        +0.0 (    +0.0)      +0.0          +2.0 (    +0.1)     +2154
+  25        +5.0 (    +0.5)      +0.0          +8.0 (    +0.4)     -1139
+  26        +4.0 (    +0.4)      -1.0          +8.0 (    +0.4)     +1901
+  27        +5.0 (    +0.5)      +0.0          +8.0 (    +0.4)     -1139
+  28        +1.0 (    +0.1)      -1.0          +2.0 (    +0.1)     -886
+  29        +2.0 (    +0.2)      +0.0          +4.0 (    +0.2)     +1177
+30 seconds, ratio outside the limit in 0, sticky 00
+
+TEST 2: internal load capacitance on XA and XB (register 183). 2 mA, CLK1 off, 12 s each.
+10 pF  x76 /42, integer bits off             reg183=d2  CLK0  +1002.0 to  +7383.0 Hz (mean  +354.58 ppm)   CLK2  +1812.0 to +13216.0 Hz (mean  +356.12 ppm)   sticky 00
+ 8 pF  x76 /42, integer bits off             reg183=92  CLK0    +12.0 to    +22.0 Hz (mean    +1.56 ppm)   CLK2    +22.0 to    +40.0 Hz (mean    +1.58 ppm)   sticky 00
+ 6 pF  x76 /42, integer bits off             reg183=52  CLK0     -1.0 to     +3.0 Hz (mean    +0.02 ppm)   CLK2     +0.0 to     +4.0 Hz (mean    +0.05 ppm)   sticky 00
+10 pF  x76 /42, integer bits off             reg183=d2  CLK0  +7251.0 to +10865.0 Hz (mean  +868.06 ppm)   CLK2 +12972.0 to +19420.0 Hz (mean  +868.87 ppm)   sticky 00
+ 6 pF  x76 /42, integer bits off             reg183=52  CLK0     -1.0 to     +2.0 Hz (mean    -0.01 ppm)   CLK2     +0.0 to     +4.0 Hz (mean    +0.04 ppm)   sticky 00
+ 8 pF  x76 /42, integer bits off             reg183=92  CLK0    +14.0 to +10124999.0 Hz (mean +83335.33 ppm)   CLK2    +24.0 to +18095236.0 Hz (mean +83335.34 ppm)   sticky 00
+10 pF  x76 /42, both integer bits on         reg183=d2  CLK0  +6593.0 to +13968.0 Hz (mean  +728.33 ppm)   CLK2 +11796.0 to +25026.0 Hz (mean  +729.35 ppm)   sticky 00
+ 8 pF  x76 /42, both integer bits on         reg183=92  CLK0 +12508.0 to +14563.0 Hz (mean +1343.18 ppm)   CLK2 +22406.0 to +26088.0 Hz (mean +1346.76 ppm)   sticky 00
+ 6 pF  x76 /42, both integer bits on         reg183=52  CLK0  +4019.0 to +11529.0 Hz (mean  +920.78 ppm)   CLK2  +7184.0 to +20604.0 Hz (mean  +920.61 ppm)   sticky 00
+10 pF  x76 /42, both integer bits on         reg183=d2  CLK0     +4.0 to    +18.0 Hz (mean    +1.00 ppm)   CLK2     +8.0 to    +32.0 Hz (mean    +0.99 ppm)   sticky 00
+ 6 pF  x76 /42, both integer bits on         reg183=52  CLK0  +3388.0 to  +4615.0 Hz (mean  +394.66 ppm)   CLK2  +6050.0 to  +8236.0 Hz (mean  +394.24 ppm)   sticky 00
+ 8 pF  x76 /42, both integer bits on         reg183=92  CLK0    +24.0 to    +61.0 Hz (mean    +4.44 ppm)   CLK2    +44.0 to   +112.0 Hz (mean    +4.56 ppm)   sticky 00
+10 pF  old pair x87 /48                      reg183=d2  CLK0     -1.0 to     +0.0 Hz (mean    -0.04 ppm)   CLK2     -2.0 to     +2.0 Hz (mean    -0.02 ppm)   sticky 00
+ 8 pF  old pair x87 /48                      reg183=92  CLK0     -1.0 to     +1.0 Hz (mean    +0.02 ppm)   CLK2     -2.0 to     +2.0 Hz (mean    +0.05 ppm)   sticky 00
+ 6 pF  old pair x87 /48                      reg183=52  CLK0     +0.0 to     +2.0 Hz (mean    +0.08 ppm)   CLK2     +0.0 to     +4.0 Hz (mean    +0.11 ppm)   sticky 00
+outputs off

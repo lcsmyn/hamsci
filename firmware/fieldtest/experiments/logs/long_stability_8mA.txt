@@ -1,0 +1,14 @@
+started 2026-12-04 23:58:02 PST
+stability test: 5 h, a line every 10 min; status at the start 0x01
+   10 min | CLK0 10124997.34 Hz (-0.262 ppm) -1/+53 Hz | CLK2 18124995.26 Hz (-0.262 ppm) -2/+97 Hz | jumps 84  ratio 0  pps 0  lock lost 0 s  no count 0
+   20 min | CLK0 10124999.35 Hz (-0.065 ppm) -3/+8 Hz | CLK2 18124998.83 Hz (-0.065 ppm) -6/+12 Hz | jumps 241  ratio 3  pps 0  lock lost 0 s  no count 0
+   30 min | CLK0 10124997.76 Hz (-0.221 ppm) -2/+6 Hz | CLK2 18124996.00 Hz (-0.221 ppm) -3/+12 Hz | jumps 122  ratio 1  pps 0  lock lost 0 s  no count 0
+   40 min | CLK0 10124996.63 Hz (-0.333 ppm) -2/+5 Hz | CLK2 18124993.98 Hz (-0.333 ppm) -3/+11 Hz | jumps 8  ratio 1  pps 0  lock lost 0 s  no count 0
+   50 min | CLK0 10124998.42 Hz (-0.156 ppm) -2/+45 Hz | CLK2 18124997.19 Hz (-0.156 ppm) -4/+80 Hz | jumps 59  ratio 1  pps 0  lock lost 0 s  no count 0
+   60 min | CLK0 10124996.55 Hz (-0.341 ppm) -1/+1 Hz | CLK2 18124993.83 Hz (-0.341 ppm) -1/+2 Hz | jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   70 min | CLK0 10124996.55 Hz (-0.340 ppm) -1/+1 Hz | CLK2 18124993.83 Hz (-0.340 ppm) -1/+2 Hz | jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+stopped by Ctrl-C
+   73 min | CLK0 10124996.56 Hz (-0.340 ppm) -1/+1 Hz | CLK2 18124993.84 Hz (-0.340 ppm) -1/+2 Hz | jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0  (part block)
+total 73 min | CLK0 10124997.47 Hz (-0.249 ppm) -2/+53 Hz | CLK2 18124995.49 Hz (-0.249 ppm) -4/+97 Hz | jumps 514  ratio 6  pps 0  lock lost 0 s  no count 0
+Si5351 outputs off; the lines are also in stability_log.txt on the board
+>
