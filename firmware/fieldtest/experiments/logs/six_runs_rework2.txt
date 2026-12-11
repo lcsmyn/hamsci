@@ -1,0 +1,32 @@
+--- pass 1
+1 old pair: x81 bit off /80, x87 bit off /48               CLK0     -1.0 to     +1.0 Hz (mean    -0.03 ppm)   CLK2     -2.0 to     +0.0 Hz (mean    -0.02 ppm)   reg22=80 reg23=80 sticky 00
+2 x81 bit off /80, x76 bit OFF /42                         CLK0     -1.0 to     +0.0 Hz (mean    -0.04 ppm)   CLK2     +0.0 to     +0.0 Hz (mean    +0.00 ppm)   reg22=80 reg23=80 sticky 00
+3 x81 bit off /80, x76 bit ON /42                          CLK0     -1.0 to     +1.0 Hz (mean    -0.03 ppm)   CLK2     +0.0 to     +0.0 Hz (mean    +0.00 ppm)   reg22=80 reg23=c0 sticky 00
+4 x81 bit ON /80, x87 bit off /48                          CLK0     -1.0 to     +1.0 Hz (mean    -0.03 ppm)   CLK2     -2.0 to     +0.0 Hz (mean    -0.01 ppm)   reg22=c0 reg23=80 sticky 00
+5 x81 bit ON /80, x76 bit ON /42                           CLK0     -1.0 to     +0.0 Hz (mean    -0.04 ppm)   CLK2     +0.0 to     +0.0 Hz (mean    +0.00 ppm)   reg22=c0 reg23=c0 sticky 00
+6 old pair again                                           CLK0     -1.0 to     +1.0 Hz (mean    -0.03 ppm)   CLK2     -2.0 to     +0.0 Hz (mean    -0.02 ppm)   reg22=80 reg23=80 sticky 00
+outputs off
+--- pass 2
+1 old pair: x81 bit off /80, x87 bit off /48               CLK0     -1.0 to     +1.0 Hz (mean    -0.03 ppm)   CLK2     -2.0 to     +2.0 Hz (mean    -0.01 ppm)   reg22=80 reg23=80 sticky 00
+2 x81 bit off /80, x76 bit OFF /42                         CLK0     -1.0 to     +1.0 Hz (mean    -0.03 ppm)   CLK2     +0.0 to     +0.0 Hz (mean    +0.00 ppm)   reg22=80 reg23=80 sticky 00
+3 x81 bit off /80, x76 bit ON /42                          CLK0     -1.0 to     +1.0 Hz (mean    -0.03 ppm)   CLK2     +0.0 to     +0.0 Hz (mean    +0.00 ppm)   reg22=80 reg23=c0 sticky 00
+4 x81 bit ON /80, x87 bit off /48                          CLK0     -1.0 to     +0.0 Hz (mean    -0.04 ppm)   CLK2     -2.0 to     +2.0 Hz (mean    -0.01 ppm)   reg22=c0 reg23=80 sticky 00
+5 x81 bit ON /80, x76 bit ON /42                           CLK0     -1.0 to     +0.0 Hz (mean    -0.04 ppm)   CLK2     +0.0 to     +0.0 Hz (mean    +0.00 ppm)   reg22=c0 reg23=c0 sticky 00
+6 old pair again                                           CLK0     -1.0 to     +1.0 Hz (mean    -0.03 ppm)   CLK2     -2.0 to     +0.0 Hz (mean    -0.02 ppm)   reg22=80 reg23=80 sticky 00
+outputs off
+--- pass 3
+1 old pair: x81 bit off /80, x87 bit off /48               CLK0     -1.0 to     +0.0 Hz (mean    -0.03 ppm)   CLK2     -2.0 to     +2.0 Hz (mean    -0.01 ppm)   reg22=80 reg23=80 sticky 00
+2 x81 bit off /80, x76 bit OFF /42  no counts
+3 x81 bit off /80, x76 bit ON /42  no counts
+4 x81 bit ON /80, x87 bit off /48  no counts
+5 x81 bit ON /80, x76 bit ON /42  no counts
+6 old pair again  no counts
+outputs off
+--- pass 3 repeated (the first try lost the PPS)
+1 old pair: x81 bit off /80, x87 bit off /48               CLK0     -1.0 to     +0.0 Hz (mean    -0.03 ppm)   CLK2     -2.0 to     +2.0 Hz (mean    -0.01 ppm)   reg22=80 reg23=80 sticky 00
+2 x81 bit off /80, x76 bit OFF /42                         CLK0     -1.0 to     +1.0 Hz (mean    -0.04 ppm)   CLK2     +0.0 to     +0.0 Hz (mean    +0.00 ppm)   reg22=80 reg23=80 sticky 00
+3 x81 bit off /80, x76 bit ON /42  no counts
+4 x81 bit ON /80, x87 bit off /48  no counts
+5 x81 bit ON /80, x76 bit ON /42                           CLK0     -1.0 to     +0.0 Hz (mean    -0.04 ppm)   CLK2     +0.0 to     +0.0 Hz (mean    +0.00 ppm)   reg22=c0 reg23=c0 sticky 00
+6 old pair again                                           CLK0     -1.0 to     +0.0 Hz (mean    -0.04 ppm)   CLK2     -2.0 to     +2.0 Hz (mean    -0.02 ppm)   reg22=80 reg23=80 sticky 00
+outputs off

@@ -1,0 +1,13 @@
+expected 10124997 and 21124993 Hz; a second is "off" if either carrier is more than 1 count out
+programming 1, B low: 10 s, off 4 s
+programming 2, B low: 10 s, off 0 s
+low    23 s  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz  off 0 s
+normal 23 s  CLK0 -1 to +6 Hz  CLK2 -1 to +13 Hz  off 2 s
+low    23 s  CLK0 -1 to +2 Hz  CLK2 -1 to +6 Hz  off 1 s
+30m    23 s  CLK0 -1 to +7 Hz  CLK2 -1 to +14 Hz  off 6 s
+15m    23 s  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz  off 0 s
+low    23 s  CLK0 -1918 to +0 Hz  CLK2 -4010 to +2 Hz  off 2 s  register 1 = e0
+normal 23 s  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz  off 0 s
+keyed  23 s  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz  off 0 s
+low    23 s  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz  off 0 s
+outputs off, B inputs low

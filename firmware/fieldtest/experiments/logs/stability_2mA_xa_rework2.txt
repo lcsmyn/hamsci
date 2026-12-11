@@ -1,0 +1,9 @@
+stability test: 30 min, a line every 5 min, drive 2 mA, reference on CLK1; status at the start 0x01
+    5 min | CLK0 10124996.67 Hz (-0.329 ppm) -1/+3 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.05 Hz (-0.329 ppm) -1/+6 Hz | jumps 3  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   10 min | CLK0 10124996.68 Hz (-0.328 ppm) -1/+2 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.05 Hz (-0.328 ppm) -1/+4 Hz | jumps 7  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   15 min | CLK0 10124996.72 Hz (-0.324 ppm) -1/+2 Hz | XA 9999996.60 Hz (-0.340 ppm) -1/+0 Hz | CLK2 18124994.14 Hz (-0.324 ppm) -1/+4 Hz | jumps 8  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   20 min | CLK0 10124997.19 Hz (-0.278 ppm) -1/+7 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.97 Hz (-0.278 ppm) -2/+12 Hz | jumps 19  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   25 min | CLK0 10124996.87 Hz (-0.309 ppm) -1/+5 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.42 Hz (-0.308 ppm) -1/+10 Hz | jumps 13  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+   30 min | CLK0 10124996.68 Hz (-0.328 ppm) -1/+2 Hz | XA 9999996.60 Hz (-0.340 ppm) -1/+0 Hz | CLK2 18124994.05 Hz (-0.328 ppm) -1/+4 Hz | jumps 3  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+total 30 min | CLK0 10124996.80 Hz (-0.316 ppm) -1/+7 Hz | XA 9999996.59 Hz (-0.341 ppm) -1/+0 Hz | CLK2 18124994.28 Hz (-0.316 ppm) -1/+13 Hz | jumps 53  ref jumps 0  ratio 0  pps 0  lock lost 0 s  no count 0
+Si5351 outputs off; the lines are also in stability_log.txt on the board

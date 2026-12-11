@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).parent
-MODULES = ("si5351", "fieldtest", "si5351_check", "bare_selftest", "burst_code", "beacon", "gps", "long_stability", "xa_probe", "si5351_alive")
+MODULES = ("si5351", "fieldtest", "si5351_check", "bare_selftest", "burst_code", "beacon", "gps", "long_stability", "xa_probe", "si5351_alive", "joblog", "job")
 
 
 def main():

@@ -1,0 +1,15 @@
+a second is "off" if a carrier is more than 1 count from its expected count
+CLK0 alone: 10.125 MHz x81 /80           38 s  CLK0 -1 to +0 Hz (-0.044 ppm)  off 0 s
+CLK2 alone: 18.095238 MHz x76 /42         38 s  CLK2 -1 to +1 Hz (-0.006 ppm)  off 0 s
+CLK2 alone: 18.125 MHz x87 /48            38 s  CLK2 -1 to +0 Hz (-0.007 ppm)  off 0 s
+both: 10.125 MHz and 18.095238 MHz        38 s  CLK0 +10 to +52 Hz (+1.900 ppm)  CLK2 +20 to +93 Hz (+1.960 ppm)  off 38 s
+CLK0 alone: 10.125 MHz x81 /80           38 s  CLK0 -1 to +0 Hz (-0.044 ppm)  off 0 s
+CLK2 alone: 18.095238 MHz x76 /42         38 s  CLK2 -1 to +1 Hz (-0.003 ppm)  off 0 s
+CLK2 alone: 18.125 MHz x87 /48            38 s  CLK2 -1 to +0 Hz (-0.009 ppm)  off 0 s
+both: 10.125 MHz and 18.095238 MHz        38 s  CLK0 +8 to +38 Hz (+2.519 ppm)  CLK2 +16 to +69 Hz (+2.570 ppm)  off 38 s
+
+CLK0 alone: 10.125 MHz x81 /80            76 s, off   0 s (  0 %)
+CLK2 alone: 18.095238 MHz x76 /42          76 s, off   0 s (  0 %)
+CLK2 alone: 18.125 MHz x87 /48             76 s, off   0 s (  0 %)
+both: 10.125 MHz and 18.095238 MHz         76 s, off  76 s (100 %)
+outputs off

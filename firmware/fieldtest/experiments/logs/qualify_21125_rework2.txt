@@ -1,0 +1,14 @@
+expected 10124997 and 21124993 Hz; a second is "off" if either carrier is more than 1 count out
+fresh 0  57 s  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz  off 0 s
+fresh 1  58 s  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz  off 0 s
+fresh 2  58 s  CLK0 -1 to +33 Hz  CLK2 -1 to +69 Hz  off 41 s  +8,+19 +10,+20 +1,+3 +3,+8 +2,+3 +10,+22 +7,+16 +7,+15
+fresh 3  58 s  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz  off 0 s
+hold  0- 2 min 118 s  CLK0 -1 to +1 Hz  CLK2 -1 to +3 Hz  off 2 s  +1,+2 +0,+3
+hold  2- 4 min 120 s  CLK0 -1 to +1 Hz  CLK2 -1 to +2 Hz  off 2 s  +0,+2 +1,+2
+hold  4- 6 min 120 s  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz  off 0 s
+hold  6- 8 min 120 s  CLK0 -1 to +1 Hz  CLK2 -1 to +2 Hz  off 1 s  +1,+2
+hold  8-10 min 120 s  CLK0 -1 to +0 Hz  CLK2 -1 to +2 Hz  off 1 s  +0,+2
+hold 10-12 min 120 s  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz  off 0 s
+
+total 949 s, off 47 s
+outputs off

@@ -237,3 +237,53 @@ def test_setup_leaves_outputs_off_without_lock(monkeypatch):
     si = si5351.Si5351(i2c)
     si.setup({0: 10_125_000, 2: 18_125_000})
     assert i2c.reg[3] == 0xFF and not si.locked()
+
+
+def test_setup_plan_for_a_carrier_that_is_not_whole_hertz():
+    i2c = FakeI2C()
+    si = si5351.Si5351(i2c, ref=10_000_000)
+    assert si.setup_plan({0: (81, 80), 2: (76, 42)}, drive_ma=2) == {0: 0, 2: 1}
+    reg = i2c.reg
+    assert _p1(reg, 26) == 128 * 81 - 512 and _p1(reg, 34) == 128 * 76 - 512
+    assert _p1(reg, 42) == 128 * 80 - 512 and _p1(reg, 58) == 128 * 42 - 512
+    assert reg[22] == 0x80 and reg[23] == 0xC0  # AN619's rule: integer bit for 76, not for 81
+    assert reg[16] == 0x4C and reg[18] == 0x6C  # 2 mA, PLL A and PLL B
+    assert reg[17] == 0x80 and reg[3] == 0xFA
+    assert si.plls == {0: 81, 1: 76}
+
+    si.setup_plan({0: (81, 80), 2: (76, 42)}, drive_ma=2, int_mode=True)
+    assert reg[22] == 0xC0 and reg[23] == 0xC0
+    si.setup_plan({0: (81, 80), 2: (76, 42)}, drive_ma=2, int_mode=False)
+    assert reg[22] == 0x80 and reg[23] == 0x80
+    with pytest.raises(ValueError):
+        si.setup_plan({0: (81, 80), 1: (76, 42), 2: (87, 48)})
+
+
+def test_setup_plan_with_a_fractional_multiplier():
+    """10 MHz * 84.5 / 40 = 21.125 MHz: PLL B at a + b/c = 84 + 1/2."""
+    i2c = FakeI2C()
+    si = si5351.Si5351(i2c, ref=10_000_000)
+    assert si.setup_plan({0: (81, 80), 2: ((169, 2), 40)}, drive_ma=2) == {0: 0, 2: 1}
+    reg = i2c.reg
+    assert _p1(reg, 26) == 128 * 81 - 512
+    assert _p1(reg, 34) == 128 * 84 + 64 - 512  # P1 = 128 a + floor(128 b / c) - 512
+    assert (reg[34] << 8 | reg[35]) == 2  # P3 = c
+    assert ((reg[39] & 0x0F) << 16 | reg[40] << 8 | reg[41]) == 0  # P2 = 128 b - c floor(128 b / c)
+    assert reg[22] == 0x80 and reg[23] == 0x80  # no integer bit on either
+    assert _p1(reg, 42) == 128 * 80 - 512 and _p1(reg, 58) == 128 * 40 - 512
+    assert reg[3] == 0xFA and si.locked()
+    # a fraction that is a whole number is programmed as one
+    si.setup_plan({0: ((162, 2), 80), 2: ((152, 2), 42)}, drive_ma=2)
+    assert reg[22] == 0x80 and reg[23] == 0xC0 and si.plls == {0: 81, 1: 76}
+    # P2 that is not zero: 86 + 6/7
+    si.setup_plan({2: ((608, 7), 48)})
+    assert _p1(reg, 26) == 128 * 86 + 109 - 512
+    assert ((reg[31] & 0x0F) << 16 | reg[32] << 8 | reg[33]) == 128 * 6 - 7 * 109
+    with pytest.raises(ValueError):
+        si.setup_plan({2: ((1000, 7), 48)})  # 142.9: out of range
+
+
+def test_ratio():
+    assert si5351.ratio((81, 80)) == (81, 80)
+    assert si5351.ratio((76, 42)) == (38, 21)
+    assert si5351.ratio(((169, 2), 40)) == (169, 80)

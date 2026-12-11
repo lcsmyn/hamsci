@@ -1,0 +1,11 @@
+carriers against 10124997 and 18095232 Hz (reference 9999996.59 Hz * 81/80 and * 76/42); a second is "off" if either is more than 1 count out
+block 0  rule  reg22=80 reg23=c0  148 s  CLK0 +18 to +348 Hz (mean +19.831 ppm)  CLK2 +33 to +633 Hz (mean +20.098 ppm)  off 148 s
+block 1  both  reg22=c0 reg23=c0  147 s  CLK0 +16 to +382 Hz (mean +14.435 ppm)  CLK2 +29 to +690 Hz (mean +14.594 ppm)  off 147 s
+block 2  rule  reg22=80 reg23=c0  148 s  CLK0 +38 to +349 Hz (mean +10.002 ppm)  CLK2 +71 to +634 Hz (mean +10.147 ppm)  off 148 s
+block 3  both  reg22=c0 reg23=c0  148 s  CLK0 +71 to +2965 Hz (mean +93.680 ppm)  CLK2 +127 to +5322 Hz (mean +94.458 ppm)  off 148 s
+block 4  rule  reg22=80 reg23=c0  148 s  CLK0 +164 to +321 Hz (mean +24.951 ppm)  CLK2 +300 to +583 Hz (mean +25.179 ppm)  off 148 s
+block 5  both  reg22=c0 reg23=c0  148 s  CLK0 +214 to +3485 Hz (mean +121.412 ppm)  CLK2 +385 to +6264 Hz (mean +122.542 ppm)  off 148 s
+
+rule: 444 s, 444 s off (100.0 %), mean CLK0 +18.261 ppm, CLK2 +18.475 ppm; blocks with a status flag 0; missed PPS 0; gaps 0
+both: 443 s, 443 s off (100.0 %), mean CLK0 +76.649 ppm, CLK2 +77.339 ppm; blocks with a status flag 0; missed PPS 0; gaps 0
+outputs off

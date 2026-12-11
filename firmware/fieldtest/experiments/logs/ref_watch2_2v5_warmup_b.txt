@@ -1,0 +1,17 @@
+locked True, status 01, latched 00
+  30 s  -- reference 9999996.790 Hz (-0.321 ppm) from the last 28 quiet s; 0 s disturbed of 28 so far
+  60 s  -- reference 9999996.674 Hz (-0.333 ppm) from the last 30 quiet s; 0 s disturbed of 58 so far
+  90 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 0 s disturbed of 88 so far
+ 120 s  -- reference 9999996.576 Hz (-0.342 ppm) from the last 30 quiet s; 0 s disturbed of 118 so far
+ 150 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 0 s disturbed of 148 so far
+ 180 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 0 s disturbed of 178 so far
+ 210 s  -- reference 9999996.576 Hz (-0.342 ppm) from the last 30 quiet s; 0 s disturbed of 208 so far
+ 240 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 0 s disturbed of 238 so far
+ 270 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 0 s disturbed of 268 so far
+ 300 s  -- reference 9999996.576 Hz (-0.342 ppm) from the last 30 quiet s; 0 s disturbed of 298 so far
+ 330 s  -- reference 9999996.576 Hz (-0.342 ppm) from the last 30 quiet s; 0 s disturbed of 328 so far
+ 360 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 0 s disturbed of 358 so far
+ 390 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 0 s disturbed of 388 so far
+ 420 s  -- reference 9999996.576 Hz (-0.342 ppm) from the last 30 quiet s; 0 s disturbed of 418 so far
+ 450 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 0 s disturbed of 448 so far
+0 s disturbed of 478; outputs off

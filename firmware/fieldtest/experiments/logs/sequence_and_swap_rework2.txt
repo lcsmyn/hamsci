@@ -1,0 +1,15 @@
+a second is "off" if either carrier is more than 1 count from its expected count
+together  38 s  CLK0 +0 to +20 Hz (+1.037 ppm)  CLK2 +0 to +36 Hz (+1.094 ppm)  off 37 s
+A then B  38 s  CLK0 +16 to +40 Hz (+2.628 ppm)  CLK2 +29 to +72 Hz (+2.661 ppm)  off 38 s
+B then A  38 s  CLK0 +3 to +37 Hz (+1.578 ppm)  CLK2 +7 to +67 Hz (+1.636 ppm)  off 38 s
+swapped   38 s  CLK0 +4 to +34 Hz (+1.411 ppm)  CLK2 +7 to +63 Hz (+1.501 ppm)  off 38 s
+together  38 s  CLK0 +12 to +34 Hz (+2.118 ppm)  CLK2 +22 to +62 Hz (+2.165 ppm)  off 38 s
+A then B  38 s  CLK0 +8 to +38 Hz (+2.178 ppm)  CLK2 +16 to +69 Hz (+2.221 ppm)  off 38 s
+B then A  38 s  CLK0 +11 to +30 Hz (+2.058 ppm)  CLK2 +21 to +54 Hz (+2.101 ppm)  off 38 s
+swapped   38 s  CLK0 +12 to +50 Hz (+2.856 ppm)  CLK2 +25 to +92 Hz (+3.034 ppm)  off 38 s
+
+together   76 s, off  75 s ( 99 %), CLK0 mean +1.578 ppm
+A then B   76 s, off  76 s (100 %), CLK0 mean +2.403 ppm
+B then A   76 s, off  76 s (100 %), CLK0 mean +1.818 ppm
+swapped    76 s, off  76 s (100 %), CLK0 mean +2.134 ppm
+outputs off

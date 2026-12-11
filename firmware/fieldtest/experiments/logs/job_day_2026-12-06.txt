@@ -1,0 +1,100 @@
+up    1202 s job start: flash free 2936 kB
+up    1203 s carriers on after 1 tries: plan {0: (81, 80), 2: ((169, 2), 40)}, 2 mA, XA load 6 pF (reg183=52), integer bits reg22=80 reg23=80, status 01, lock after 0.059999996 s, 0 writes repeated, flash free 2936 kB
+up    1203 s identification: "N0CALL N0CALL" in PSK31 every 10 min at second 2 (15m at minute 5, 30m at minute 0), 4.9 s, longest inverted stretch 0.19 s  ** PLACEHOLDER: no usable callsign.txt on the board **
+up    1203 s n=0 burst=0 rst=0 st=--/00 miss=0 gap=0
+up    1205 s GPS time 19:56:28 UTC
+2026-12-06 19:56 n=32 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    1215 s clean state after 1 programmings
+2026-12-06 19:57 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 19:58 n=60 c0=10124997 -1/+0 c2=21124993 -1/+0 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 19:59 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:00 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    1418 s identification sent on 30m at 20:00:02 UTC
+2026-12-06 20:01 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:02 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:03 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:04 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:05 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    1718 s identification sent on 15m at 20:05:02 UTC
+2026-12-06 20:06 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:07 n=60 c0=10124997 -1/+1 c2=21124993 -1/+2 off=1 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 09:+1,+2
+2026-12-06 20:08 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:09 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:10 n=60 c0=10124997 -1/+0 c2=21124993 -1/+0 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    2018 s identification sent on 30m at 20:10:02 UTC
+2026-12-06 20:11 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:12 n=60 c0=10124997 -1898/+2996 c2=21124993 -3958/+4847 off=3 ratio=2 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 35:-1898,-3958 36:-851,-2159 38:+2996,+4847
+2026-12-06 20:13 n=60 c0=10124997 -1/+13734 c2=21124993 -1/+27859 off=1 ratio=1 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 59:+13734,+27859
+2026-12-06 20:14 n=60 c0=10124997 -1/+5752 c2=21124993 -1/+12030 off=2 ratio=2 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 55:+5752,+12030 57:+1109,+1978
+2026-12-06 20:15 n=60 c0=10124997 -1/+434103 c2=21124993 -1/+894161 off=6 ratio=6 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 04:+36457,+71432 05:+230850,+481061 06:+116970,+244179 08:+228949,+469356 17:+374481,+662883 53:+434103,+894161
+up    2318 s identification sent on 15m at 20:15:02 UTC
+2026-12-06 20:16 n=60 c0=10124997 -5716/+10 c2=21124993 -12981/+21 off=4 ratio=2 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 10:-5716,-12981 12:+0,+3 13:-760,-2109 22:+10,+21
+2026-12-06 20:17 n=60 c0=10124997 -1/+4157 c2=21124993 -1/+8673 off=4 ratio=1 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 25:+32,+65 27:+11,+25 30:+4157,+8673 31:+1720,+3712
+2026-12-06 20:18 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:19 n=60 c0=10124997 -1/+9 c2=21124993 -1/+19 off=1 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 19:+9,+19
+2026-12-06 20:20 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    2618 s identification sent on 30m at 20:20:02 UTC
+2026-12-06 20:21 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:22 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:23 n=60 c0=10124997 -1/+33398 c2=21124993 -1/+57862 off=3 ratio=3 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 48:+16019,+27642 49:+33398,+57862 50:+16257,+30856
+2026-12-06 20:24 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:25 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    2918 s identification sent on 15m at 20:25:02 UTC
+2026-12-06 20:26 n=60 c0=10124997 -1/+3 c2=21124993 -1/+6 off=1 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 45:+3,+6
+2026-12-06 20:27 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:28 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:29 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:30 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    3218 s identification sent on 30m at 20:30:02 UTC
+2026-12-06 20:31 n=60 c0=10124997 -1/+22603 c2=21124993 -1/+38573 off=7 ratio=2 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 02:+22603,+38573 03:+13,+29 09:+4328,+7910 15:+11,+23 16:+0,+2 17:+48,+100 59:+1,+2
+up    3338 s 7 seconds off in the minute: looking for a clean state again
+2026-12-06 20:32 n=56 c0=10124997 -1473/+156 c2=21124993 -3113/+325 off=4 ratio=2 burst=1 rst=2 st=01/e0 miss=0 gap=0 | 02:+156,+325 05:+41,+292 06:+1,+4 07:-1473,-3113
+up    3364 s clean state after 2 programmings
+2026-12-06 20:33 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:34 n=60 c0=10124997 -1/+0 c2=21124993 -1/+0 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:35 n=60 c0=10124997 -2349/+2590 c2=21124993 -6468/+3958 off=3 ratio=2 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 18:-2349,-6468 25:+1,+2 26:+2590,+3958
+up    3518 s identification sent on 15m at 20:35:02 UTC
+2026-12-06 20:36 n=60 c0=10124997 -3713/+7193 c2=21124993 -4167/+12355 off=12 ratio=3 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 13:+7193,+12355 15:-3713,-4167 17:+1,+2 18:+0,+2 19:+2,+4 21:+1,+4 23:+0,+2 32:+1,+4 42:+1,+2 56:+4622,+8324 58:+0,+2 59:+2,+4
+up    3638 s 12 seconds off in the minute: looking for a clean state again
+2026-12-06 20:37 n=58 c0=10124997 -1/+1 c2=21124993 -1/+4 off=2 ratio=0 burst=1 rst=1 st=01/00 miss=0 gap=0 | 00:+1,+2 01:+1,+4
+up    3652 s clean state after 3 programmings
+2026-12-06 20:38 n=60 c0=10124997 -1/+1 c2=21124993 -1/+2 off=1 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 59:+1,+2
+2026-12-06 20:39 n=60 c0=10124997 -1/+27378 c2=21124993 -1/+47072 off=2 ratio=1 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 41:+27378,+47072 42:+1,+2
+2026-12-06 20:40 n=60 c0=10124997 -1452/+1571 c2=21124993 -3097/+3235 off=26 ratio=2 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 26:-1452,-3097 27:+1571,+3235 28:+3,+6 29:+2,+6 30:+1,+2 31:+4,+11 34:+1,+3 35:+1,+2 37:+1,+2 38:+2,+4 39:+2,+7 40:+3,+6 +14 more
+up    3818 s identification sent on 30m at 20:40:02 UTC
+up    3878 s 26 seconds off in the minute: looking for a clean state again
+2026-12-06 20:41 n=58 c0=10124997 -1/+2 c2=21124993 -1/+4 off=2 ratio=0 burst=1 rst=1 st=01/00 miss=0 gap=0 | 00:+1,+4 02:+2,+4
+up    3892 s clean state after 4 programmings
+2026-12-06 20:42 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:43 n=60 c0=10124997 -1/+1 c2=21124993 -1/+2 off=4 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 36:+1,+2 42:+0,+2 56:+0,+2 57:+1,+2
+2026-12-06 20:44 n=60 c0=10124997 -1653/+65043 c2=21124993 -3458/+112056 off=5 ratio=3 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 04:+21124,+35748 37:+65043,+112056 38:-1653,-3458 39:+5,+10 40:+3,+9
+2026-12-06 20:45 n=60 c0=10124997 -1/+84825 c2=21124993 -1/+143308 off=1 ratio=1 burst=1 rst=0 st=01/e0 miss=0 gap=0 | 08:+84825,+143308
+up    4118 s identification sent on 15m at 20:45:02 UTC
+2026-12-06 20:46 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:47 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:48 n=26 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=0 rst=0 st=01/00 miss=0 gap=0
+up    4324 s n=6 c0=10124997 -1/+0 c2=21124993 -1/+0 off=0 ratio=0 burst=0 rst=0 st=--/00 miss=0 gap=0
+up    4326 s GPS time lost
+up    4329 s GPS time 20:48:32 UTC
+2026-12-06 20:48 n=28 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:49 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:50 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    4418 s identification sent on 30m at 20:50:02 UTC
+2026-12-06 20:51 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:52 n=60 c0=10124997 -1/+0 c2=21124993 -1/+0 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:53 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:54 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:55 n=60 c0=10124997 -1/+0 c2=21124993 -1/+0 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+up    4719 s identification sent on 15m at 20:55:02 UTC
+2026-12-06 20:56 n=60 c0=10124997 -1/+2 c2=21124993 -1/+4 off=2 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 17:+1,+2 53:+2,+4
+2026-12-06 20:57 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:58 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 20:59 n=60 c0=10124997 -1/+1 c2=21124993 -1/+2 off=1 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 33:+1,+2
+2026-12-06 21:00 n=60 c0=10124997 -1/+2 c2=21124993 -1/+4 off=5 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 03:+0,+2 04:+2,+4 05:+1,+4 06:+1,+2 59:+1,+4
+up    5019 s identification sent on 30m at 21:00:02 UTC
+2026-12-06 21:01 n=60 c0=10124997 -1/+0 c2=21124993 -1/+0 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 21:02 n=60 c0=10124997 -1/+1 c2=21124993 -1/+4 off=1 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 59:+1,+4
+2026-12-06 21:03 n=60 c0=10124997 -1/+2 c2=21124993 -1/+4 off=6 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 03:+2,+4 12:+0,+2 15:+1,+2 17:+1,+2 19:+0,+2 59:+1,+4
+2026-12-06 21:04 n=60 c0=10124997 -1/+0 c2=21124993 -1/+1 off=0 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0
+2026-12-06 21:05 n=60 c0=10124997 -1/+0 c2=21124993 -1/+2 off=1 ratio=0 burst=1 rst=0 st=01/00 miss=0 gap=0 | 59:+0,+2
+up    5319 s identification sent on 15m at 21:05:02 UTC

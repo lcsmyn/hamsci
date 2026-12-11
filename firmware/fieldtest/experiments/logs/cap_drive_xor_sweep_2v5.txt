@@ -1,0 +1,128 @@
+expected 10124997 and 21124993 Hz; a second is "off" if either carrier is more than 1 count out
+round 0
+   6 pF  2 mA  XOR low    17 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  6 mA  XOR low    18 s  off  1  CLK0 -1 to +1 Hz  CLK2 -1 to +2 Hz
+   6 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  6 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  2 mA  XOR low    18 s  off  1  CLK0 -1 to +7 Hz  CLK2 -1 to +12 Hz
+  10 pF  2 mA  XOR normal 17 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  4 mA  XOR low    18 s  off  2  CLK0 -1 to +2 Hz  CLK2 -1 to +4 Hz
+  10 pF  4 mA  XOR normal 18 s  off  2  CLK0 -1 to +3 Hz  CLK2 -1 to +7 Hz
+  10 pF  6 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+round 1
+   6 pF  8 mA  XOR low    17 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  6 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  4 mA  XOR normal 18 s  off  1  CLK0 -1 to +1 Hz  CLK2 -1 to +2 Hz
+  10 pF  6 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  2 mA  XOR normal 17 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  6 mA  XOR low    18 s  off  3  CLK0 -1 to +1 Hz  CLK2 -1 to +2 Hz
+   6 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+round 2
+   8 pF  6 mA  XOR low    17 s  off  5  CLK0 -1 to +2 Hz  CLK2 -1 to +4 Hz
+   8 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  6 mA  XOR low    18 s  off 10  CLK0 -1 to +2 Hz  CLK2 -1 to +6 Hz
+  10 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  6 mA  XOR low    18 s  off  1  CLK0 -1 to +1 Hz  CLK2 -1 to +2 Hz
+   6 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+round 3
+  10 pF  4 mA  XOR low    17 s  off 13  CLK0 -1 to +9 Hz  CLK2 -1 to +19 Hz
+  10 pF  4 mA  XOR normal 18 s  off  1  CLK0 -1 to +2 Hz  CLK2 -1 to +4 Hz
+  10 pF  6 mA  XOR low    18 s  off 13  CLK0 -1 to +5 Hz  CLK2 +0 to +10 Hz
+  10 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+  10 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  6 mA  XOR low    18 s  off  1  CLK0 -1 to +0 Hz  CLK2 -1 to +2 Hz
+   6 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   6 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   6 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  4 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  4 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  6 mA  XOR low    18 s  off  3  CLK0 -1 to +1 Hz  CLK2 -1 to +2 Hz
+   8 pF  6 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+   8 pF  8 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+   8 pF  8 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  2 mA  XOR low    18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +1 Hz
+  10 pF  2 mA  XOR normal 18 s  off  0  CLK0 -1 to +0 Hz  CLK2 -1 to +0 Hz
+
+all rounds:  pF  mA  XOR     seconds  off  CLK0 mean error Hz  CLK0 largest Hz  blocks with a latched flag
+              6   2  low        71     0         -0.44             1         0
+              6   2  normal     71     0         -0.45             1         0
+              6   4  low        72     0         -0.43             1         0
+              6   4  normal     72     0         -0.43             1         0
+              6   6  low        72     6         -0.36             1         0
+              6   6  normal     72     0         -0.42             1         0
+              6   8  low        71     0         -0.44             1         0
+              6   8  normal     72     0         -0.44             1         0
+              8   2  low        72     0         -0.42             1         0
+              8   2  normal     72     0         -0.44             1         0
+              8   4  low        72     0         -0.44             1         0
+              8   4  normal     72     0         -0.43             1         0
+              8   6  low        71     8         -0.30             2         0
+              8   6  normal     72     0         -0.43             1         0
+              8   8  low        72     0         -0.43             1         0
+              8   8  normal     72     0         -0.42             1         0
+             10   2  low        72     1         -0.35             7         0
+             10   2  normal     71     0         -0.44             1         0
+             10   4  low        71    15         +0.63             9         0
+             10   4  normal     72     4         -0.33             3         0
+             10   6  low        72    23         +0.24             5         0
+             10   6  normal     72     0         -0.43             1         0
+             10   8  low        72     0         -0.44             1         0
+             10   8  normal     72     0         -0.42             1         0
+outputs off, B inputs low, load capacitance back at 10 pF

@@ -1,0 +1,7 @@
+programmed once; status 01; a second is "off" if a carrier is more than 1 count from its expected count
+CLK0 only 57 s  CLK0 -1 to +0 Hz (-0.043 ppm)  off 0 s
+CLK2 only 57 s  CLK2 -1 to +1 Hz (-0.002 ppm)  off 0 s
+CLK0 only 57 s  CLK0 -1 to +0 Hz (-0.045 ppm)  off 0 s
+CLK2 only 57 s  CLK2 -1 to +1 Hz (-0.003 ppm)  off 0 s
+CLK0 only 57 s  CLK0 -1 to +0 Hz (-0.043 ppm)  off 0 s
+CLK2 only 57 s  CLK2 -1 to +1 Hz (-0.003 ppm)  off 0 s

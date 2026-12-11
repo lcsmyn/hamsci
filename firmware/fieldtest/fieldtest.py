@@ -1,7 +1,7 @@
 """Transmit-board field tests for the Waveshare RP2350-Zero (MicroPython).
 
     import fieldtest
-    fieldtest.overclock()      # 1. set 250 MHz and measure it
+    fieldtest.overclock()      # 1. set SYS_HZ and measure it
     fieldtest.si5351_test()    # 2. find, program and measure the Si5351
     fieldtest.run()            # both
     fieldtest.si5351_off()     # stop the carriers
@@ -24,14 +24,28 @@ from machine import I2C, Pin
 
 from si5351 import Si5351
 
-SYS_HZ = 250_000_000
+# 200 MHz (2026-12-06; 250 MHz before): the board sits in the MV89A's warmth all day, and no PIO
+# program needs more: each needs over 7 system clocks to a carrier cycle, and 21.125 MHz has 9.5.
+SYS_HZ = 200_000_000
 REF_HZ = 10_000_000
+REF_MHZ = 9_999_996_590  # the reference as counted against GPS, in millihertz (MV89A control input grounded)
 CLK0_PIN, CLK2_PIN, PPS_PIN = 6, 4, 7
 CLK_PINS = {0: CLK0_PIN, 2: CLK2_PIN}
 XOR_B_PINS = (26, 27, 28, 29)
 I2C1_PAIRS = ((2, 3), (10, 11), (14, 15), (18, 19), (22, 23))  # (SDA, SCL)
 I2C_HZ = 50_000  # slow on purpose: the Si5351 is set up once (it takes 100 or 400 kbps)
-FREQS = {0: 10_125_000, 2: 18_125_000}
+FREQS = {0: 10_125_000, 2: 18_125_000}  # the bench checks' pair (whole hertz)
+# The beacons' carriers, CLKn = reference * a / d (a whole, or a fraction (n, c)):
+# 10.125 MHz = x81 /80 and 21.125 MHz = x(169/2) /40. On 2026-12-06 this was the
+# one pair found with both carriers clean (experiments/logs/freq_survey_15m_rework2.txt);
+# 18.095238 MHz = (76, 42) and the other 17 m and 15 m settings were not.
+PLAN = {0: (81, 80), 2: ((169, 2), 40)}
+BANDS = {0: "30m", 2: "15m"}  # the beacons' names, by output
+DRIVE_MA = 2  # the carriers' drive: the carrier error grows steeply with it
+# The XA load setting (register 183): 6, 8 or 10 pF. 6 since 2026-12-06 (breakout at 2.5 V): in the
+# sweep and in the job 10 pF gave small errors (+1 to +2 Hz for a second) that 6 and 8 pF did not.
+LOAD_PF = 6
+INT_MODE = None  # the PLL integer bits: None = AN619's rule (set for even whole multipliers only), True = set for all whole ones
 
 # State machines 0..3 are on PIO0 and 4..7 on PIO1; each PIO holds 32
 # instructions, and a program stays loaded once used.
@@ -61,9 +75,9 @@ def _edges():
 def _edges_pps():
     # At each rising edge of the jmp pin (the PPS), push the number of rising
     # edges on the in pin since the previous one, as 0xFFFFFFFF - count.
-    # Every edge is counted in exactly one second. Good to about 35 MHz at
-    # 250 MHz: the in pin is next looked at seven clocks after the edge that
-    # ends a second.
+    # Every edge is counted in exactly one second. Good to SYS_HZ / 7 (28 MHz
+    # at 200 MHz): the in pin is next looked at seven clocks after the edge
+    # that ends a second.
     label("pps_low")
     jmp(pin, "pps_low")
     label("pps_high")

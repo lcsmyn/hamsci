@@ -4,7 +4,9 @@ Each beacon is a differential pair of XOR gates with the carrier on their A
 inputs and two GPIOs on their B inputs:
 
     30 m, 10.125 MHz (CLK0, read on GP6): XOR 1 and 2, GP28 = 1B, GP29 = 2B
-    17 m, 18.125 MHz (CLK2, read on GP4): XOR 3 and 4, GP27 = 3B, GP26 = 4B
+    15 m, 21.125 MHz (CLK2, read on GP4): XOR 3 and 4, GP27 = 3B, GP26 = 4B
+
+(the carriers and the upper beacon's name come from fieldtest.PLAN and BANDS)
 
 B levels opposite: the carrier is transmitted. Swapped: inverted. Equal: no
 output. A burst is 127 chips (burst_code.py) starting at a PPS edge on GP7.
@@ -37,24 +39,43 @@ from machine import UART, Pin, mem32
 
 import burst_code as bc
 import fieldtest as ft
-from si5351 import Si5351
+from si5351 import Si5351, ratio
 
 SYS_HZ = ft.SYS_HZ
 PPS_PIN = ft.PPS_PIN
 
-# name: carrier Hz, GPIO the carrier is read on, lower GPIO of the B pair,
-# the pair's levels for the normal carrier (bit 0 = the lower GPIO), state machine
+
+
+def _carrier(clk):
+    """The carrier on CLKn in Hz as a fraction (numerator, denominator), from fieldtest.PLAN."""
+    num, den = ratio(ft.PLAN[clk])
+    num *= ft.REF_HZ
+    for p in (2, 3, 5, 7):
+        while num % p == 0 and den % p == 0:
+            num, den = num // p, den // p
+    return num, den
+
+
+# name: the carrier in Hz as a fraction (numerator, denominator), the GPIO it
+# is read on, lower GPIO of the B pair, the pair's levels for the normal
+# carrier (bit 0 = the lower GPIO), state machine.
 BEACONS = {
-    "30m": (10_125_000, 6, 28, 0b10, 8),  # GP28 = 1B low, GP29 = 2B high
-    "17m": (18_125_000, 4, 26, 0b01, 9),  # GP26 = 4B high, GP27 = 3B low
+    ft.BANDS[0]: (_carrier(0), ft.CLK0_PIN, 28, 0b10, 8),  # GP28 = 1B low, GP29 = 2B high
+    ft.BANDS[2]: (_carrier(2), ft.CLK2_PIN, 26, 0b01, 9),  # GP26 = 4B high, GP27 = 3B low
 }
+NAMES = (ft.BANDS[0], ft.BANDS[2])
 
 # Bench calibration: system clocks from the engine seeing a rising edge of the
 # carrier to its changing the B inputs. From calibrate() on 2026-12-04 at
 # 250 MHz: the B input then changes -1.6 ns (30 m) and +0.3 ns (17 m) from the
 # carrier's falling edge on average, within a clock either way, at the Pico's
 # pins. One more lead is one more clock (4 ns). Not yet checked at the gates.
-LEAD = {"30m": 6, "17m": 1}
+# On 2026-12-06 (reworked board, 2 mA drive, 15 m on 21.125 MHz, system clock
+# 200 MHz: a clock is 5 ns) calibrate() gave lead 4 for 30 m (-0.8 ns) and
+# lead 0 for 15 m (+4.5 ns; its other leads are worse). At 250 MHz the same
+# day: lead 7 (+0.9 ns) and lead 0 (-1.5 ns). The 17 m entry is the
+# 2026-12-04 value for 18.125 MHz at 8 mA and 250 MHz.
+LEAD = {"30m": 4, "17m": 1, "15m": 0}
 
 _PIO = 2  # state machines 8..11
 _PIO_BASE = 0x50400000
@@ -63,6 +84,7 @@ _DREQ_TX0 = 16  # PIO2's first TX FIFO
 
 _beacons = {}
 _programs = []
+si = None  # the Si5351 as start() programmed it, for reading its status
 
 
 def _chip_engine(lead, pps, normal):
@@ -115,14 +137,15 @@ class Beacon:
 
     def __init__(self, name, lead=None):
         self.name = name
-        self.hz, self.clk, self.b_base, self.normal, self.sm_id = BEACONS[name]
+        (self.num, self.den), self.clk, self.b_base, self.normal, self.sm_id = BEACONS[name]
+        self.hz = self.num // self.den  # to the hertz below, for the coarse uses
         self.inverted = self.normal ^ 3
         self.lead = LEAD[name] if lead is None else lead
         # After the change the engine must be back before the carrier rises again.
         if not 0 <= self.lead <= min(31, SYS_HZ // self.hz - 7):
             raise ValueError("lead %d out of range for %s" % (self.lead, name))
         self.bits = bc.mls(bc.TAPS[name])
-        self.cycles = bc.chip_cycles(self.hz, len(self.bits))
+        self.cycles = bc.chip_cycles(self.num, len(self.bits), den=self.den)
         self.words = bc.burst_words(self.bits, self.cycles, self.normal, self.inverted)
         self.sm = rp2.StateMachine(
             self.sm_id,
@@ -187,12 +210,13 @@ def stop():
     ft.xor_b_low()
 
 
-def start(names=("30m", "17m"), program_si5351=True, lead=None):
+def start(names=NAMES, program_si5351=True, lead=None):
     """250 MHz, the Si5351 on the beacon plan, and the named beacons' carriers on (normal).
 
     lead: {name: clocks} to try in place of LEAD. Returns {name: Beacon}, or
     None if the Si5351 is not found or not locked.
     """
+    global si
     stop()
     ft.set_sysclk()
     if program_si5351:
@@ -200,8 +224,8 @@ def start(names=("30m", "17m"), program_si5351=True, lead=None):
         if i2c is None:
             print("Si5351 (0x60) not found")
             return None
-        si = Si5351(i2c, ref=ft.REF_HZ, src="xtal")
-        si.setup(ft.FREQS)
+        si = Si5351(i2c, ref=ft.REF_HZ, src="xtal", load_pf=ft.LOAD_PF)
+        si.setup_plan(ft.PLAN, ft.DRIVE_MA, ft.INT_MODE)
         time.sleep(0.5)
         if not si.locked():
             print("PLLs not locked (status 0x%02x)" % si.r(0))
@@ -346,7 +370,7 @@ def calibrate(name="30m", leads=None):
     The gates see the carrier and the B inputs after their own traces, so a
     scope on the XOR outputs has the last word.
     """
-    top = min(31, SYS_HZ // BEACONS[name][0] - 7)
+    top = min(31, SYS_HZ // (BEACONS[name][0][0] // BEACONS[name][0][1]) - 7)
     best = None
     for lead in leads or range(top + 1):
         mean = align(name, lead)
@@ -384,7 +408,7 @@ def start_delay(name="30m", bursts=5):
     return out
 
 
-def run(minutes=None, names=("30m", "17m"), quiet=False):
+def run(minutes=None, names=NAMES, quiet=False):
     """Carriers on, and a burst on every beacon at second 59 of each UTC minute.
 
     minutes: stop after this many bursts (None: for ever, until Ctrl-C).

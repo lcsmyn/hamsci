@@ -1,0 +1,16 @@
+status 01 (01 = locked), latched 00
+   6 s  reference 9999996.444 Hz  (-0.356 ppm)  CLK0 counts 10124996 to 10124997
+  11 s  reference 9999996.641 Hz  (-0.336 ppm)  CLK0 counts 10124996 to 10124997
+  16 s  reference 10002875.061 Hz  (+287.506 ppm)  CLK0 counts 10124996 to 10139568  latched e0
+  21 s  reference 10196781.629 Hz  (+19678.164 ppm)  CLK0 counts 10124996 to 11121220  latched e0
+  26 s  reference 9999996.839 Hz  (-0.316 ppm)  CLK0 counts 10124996 to 10124997
+  31 s  reference 9999996.839 Hz  (-0.316 ppm)  CLK0 counts 10124996 to 10124997
+  36 s  reference 9999997.037 Hz  (-0.296 ppm)  CLK0 counts 10124997 to 10124997
+  41 s  reference 9999997.037 Hz  (-0.296 ppm)  CLK0 counts 10124997 to 10124997
+  46 s  reference 9999997.037 Hz  (-0.296 ppm)  CLK0 counts 10124997 to 10124997
+  51 s  reference 9999997.234 Hz  (-0.277 ppm)  CLK0 counts 10124997 to 10124998
+  56 s  reference 9999997.037 Hz  (-0.296 ppm)  CLK0 counts 10124997 to 10124997
+  61 s  reference 9999997.234 Hz  (-0.277 ppm)  CLK0 counts 10124997 to 10124998
+  66 s  reference 9999997.234 Hz  (-0.277 ppm)  CLK0 counts 10124997 to 10124998
+  71 s  reference 9999997.234 Hz  (-0.277 ppm)  CLK0 counts 10124997 to 10124998
+missed PPS 0; outputs off

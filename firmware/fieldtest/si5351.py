@@ -43,6 +43,28 @@ def plan(ref, f):
     raise ValueError("no integer plan for %d Hz from a %d Hz reference" % (f, ref))
 
 
+def _gcd(a, b):
+    while b:
+        a, b = b, a % b
+    return a
+
+
+def ratio(entry):
+    """A plan entry (a, d), a whole or a fraction (n, c): (num, den) with CLK = ref * num / den, in lowest terms."""
+    a, d = entry
+    n, c = a if isinstance(a, tuple) else (a, 1)
+    g = _gcd(n, c * d)
+    return n // g, c * d // g
+
+
+def _frac_params(a, b, c):
+    """The 8 parameter bytes for a divider of a + b/c (AN619 3.2)."""
+    p1 = 128 * a + (128 * b) // c - 512
+    p2 = 128 * b - c * ((128 * b) // c)
+    return bytes([(c >> 8) & 0xFF, c & 0xFF, (p1 >> 16) & 3, (p1 >> 8) & 0xFF, p1 & 0xFF,
+                  ((c >> 16) & 0xF) << 4 | ((p2 >> 16) & 0xF), (p2 >> 8) & 0xFF, p2 & 0xFF])
+
+
 def _int_params(a):
     """The 8 parameter bytes for a divider of exactly a (a + b/c, b = 0, c = 1)."""
     p1 = 128 * a - 512
@@ -168,16 +190,41 @@ class Si5351:
         for reg in (44, 52, 60):
             self.w(reg, 0)
 
-    def set_pll(self, pll, a):
-        """Set PLL A (0) or B (1) to ref * a. Follow with reset_plls()."""
+    def set_pll(self, pll, a, int_mode=None):
+        """Set PLL A (0) or B (1) to ref * a. Follow with reset_plls().
+
+        a is a whole number, or a fraction (n, c) for ref * n / c, such as
+        (169, 2) for 84.5: the PLL then runs in its fractional mode, and the
+        frequency is still an exact ratio of the reference.
+
+        int_mode: the PLL's integer-mode bit (FBA_INT, FBB_INT). None follows
+        AN619 3.2.1, which allows it only for even multipliers; True sets it
+        whatever the multiplier (measured on 2026-12-05: an odd multiplier
+        still gives the exact frequency); False leaves it clear. With a
+        fraction the bit is always clear.
+        """
+        if isinstance(a, tuple) and a[0] % a[1] == 0:
+            a = a[0] // a[1]
+        if isinstance(a, tuple):
+            n, c = a
+            if not (1 < c < 1 << 20 and A_MIN * c <= n <= A_MAX * c):
+                raise ValueError("PLL multiplier %d/%d outside %d..%d" % (n, c, A_MIN, A_MAX))
+            if not VCO_MIN <= self.ref * n // c <= VCO_MAX:
+                raise ValueError("VCO %d Hz outside 600..900 MHz" % (self.ref * n // c))
+            self.w(26 + 8 * pll, _frac_params(n // c, n % c, c))
+            self.w(22 + pll, 0x80)
+            self.plls[pll] = a
+            return
         if not A_MIN <= a <= A_MAX:
             raise ValueError("PLL multiplier %d outside %d..%d" % (a, A_MIN, A_MAX))
         if not VCO_MIN <= self.ref * a <= VCO_MAX:
             raise ValueError("VCO %d Hz outside 600..900 MHz" % (self.ref * a))
         self.w(26 + 8 * pll, _int_params(a))
-        # Integer mode is only for even values (AN619 3.2.1). An odd multiplier
-        # runs in the normal mode with no fraction, which is still exact.
-        self.w(22 + pll, 0x80 | (0x40 if a % 2 == 0 else 0))
+        # With the bit clear the PLL runs in the normal mode with no fraction,
+        # which is still exact.
+        if int_mode is None:
+            int_mode = a % 2 == 0
+        self.w(22 + pll, 0x80 | (0x40 if int_mode else 0))
         self.plls[pll] = a
 
     def set_output(self, clk, pll, d, drive_ma=8):
@@ -243,14 +290,34 @@ class Si5351:
                 vcos.append(vco)
             out[clk] = (freqs[clk], vcos.index(vco), vco, a, d)
 
+        self.setup_plan({clk: (a, d) for clk, (_, _, _, a, d) in out.items()}, drive_ma)
+        return out
+
+    def setup_plan(self, plan, drive_ma=8, int_mode=None):
+        """Program plan = {clk: (a, d)}: CLKn = ref * a / d, clk in 0..2. Returns {clk: pll}.
+
+        For carriers that are not a whole number of hertz, such as
+        ref * 76 / 42, and for multipliers that are fractions, such as
+        ((169, 2), 40) for ref * 84.5 / 40 (see set_pll()). At most two
+        different multipliers. int_mode: see set_pll(). The outputs are enabled only if the PLLs locked; OSError
+        if a register does not hold what was written.
+        """
+        mults = []
+        for clk in sorted(plan):
+            a = plan[clk][0]
+            if a not in mults:
+                if len(mults) == 2:
+                    raise ValueError("more than two PLL multipliers needed")
+                mults.append(a)
         self.reset()
-        for pll, vco in enumerate(vcos):
-            self.set_pll(pll, vco // self.ref)
-        for clk, (_, pll, _, _, d) in out.items():
-            self.set_output(clk, pll, d, drive_ma)
+        for pll, a in enumerate(mults):
+            self.set_pll(pll, a, int_mode)
+        for clk in sorted(plan):
+            a, d = plan[clk]
+            self.set_output(clk, mults.index(a), d, drive_ma)
         bad = self.verify()
         if bad:
             raise OSError("Si5351 registers changed after writing: %s" % bad)
         if self.reset_plls():
-            self.enable(list(out))
-        return out
+            self.enable(sorted(plan))
+        return {clk: mults.index(plan[clk][0]) for clk in plan}

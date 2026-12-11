@@ -5,6 +5,8 @@ import pathlib
 from fractions import Fraction
 
 import numpy as np
+import re
+
 import pytest
 
 from wwvdsp.dsp.code import mls
@@ -128,3 +130,115 @@ def test_take_frames_from_a_mixed_stream():
     assert gps.take_frames(bytes(bad) + b)[0] == [(0x05, 0x01, bytes([6, 1]))]
     with pytest.raises(ValueError):
         gps.tim_tp(tp[:-1])
+
+
+def test_chip_edges_for_a_fractional_carrier():
+    """10 MHz * 76 / 42 = 380/21 MHz, the 17 m carrier, is not a whole number of hertz."""
+    num, den = 380_000_000, 21
+    f = Fraction(num, den)
+    starts = bc.chip_starts(num, 127, den=den)
+    assert starts[0] == 0 and len(starts) == 128
+    for j, s in enumerate(starts):
+        assert abs(s - j * f / 128) <= Fraction(1, 2)
+    cycles = bc.chip_cycles(num, 127, den=den)
+    assert set(cycles) == {141369, 141370}  # f / 128 = 141369.05
+    assert sum(cycles) == starts[-1]
+    # den = 1 is the whole-hertz case
+    assert bc.chip_starts(10_125_000, 127, den=1) == bc.chip_starts(10_125_000, 127)
+
+
+def test_rmc_date():
+    good = "GNRMC,235958.00,A,0000.00000,N,00000.00000,E,0.016,,061226,,,D"
+    assert bc.rmc_date(_nmea(good)) == (2026, 12, 6)
+    assert bc.rmc_date(_nmea(good.replace(",A,", ",V,"))) is None
+    assert bc.rmc_date(_nmea(good.replace("061226", ""))) is None
+
+
+def test_morse_elements():
+    assert bc.morse_elements("e") == [(False, 7), (True, 1), (False, 7)]
+    assert bc.morse_elements("A") == [(False, 7), (True, 1), (False, 1), (True, 3), (False, 7)]
+    # PARIS is 50 units with its word space: the standard word
+    paris = bc.morse_elements("PARIS")
+    assert sum(n for _, n in paris[1:]) == 50
+    two = bc.morse_elements("E E")
+    assert two == [(False, 7), (True, 1), (False, 7), (True, 1), (False, 7)]
+    with pytest.raises(KeyError):
+        bc.morse_elements("A?")
+    with pytest.raises(ValueError):
+        bc.morse_elements("  ")
+
+
+@pytest.mark.parametrize("num, den", [(10_125_000, 1), (380_000_000, 21)])
+def test_morse_words(num, den):
+    normal, wpm, text = 0b10, 15, "AB1CD/P"
+    words = bc.morse_words(text, num, normal, wpm, den)
+    elements = bc.morse_elements(text)
+    assert len(words) == len(elements) + 1 and words[-1] == normal  # ends with the carrier on
+    f = Fraction(num, den)
+    at = units = 0
+    for w, (down, n) in zip(words, elements):
+        assert w & 3 == (normal if down else 0)  # key up: both B inputs low
+        at += (w >> 2) + 2
+        units += n
+        assert abs(at - units * Fraction(6, 5 * wpm) * f) <= Fraction(1, 2)  # no drift
+    assert max(w >> 2 for w in words) < 1 << 30
+    assert bc.morse_seconds(text, wpm) == pytest.approx(units * 0.08)
+
+
+# -- PSK31 identification ------------------------------------------------------
+
+def _psk31_decode(words, carrier_hz, normal, inverted, den=1):
+    """Text from the engine's words: the phase at the middle of each 32 ms symbol, then Varicode."""
+    assert words[-1] == normal
+    edges, at = [], 0  # (cycle at which the stretch ends, inverted)
+    for w in words[:-1]:
+        at += (w >> 2) + 2
+        assert w & 3 in (normal, inverted)
+        edges.append((at, w & 3 == inverted))
+    symbols = round(edges[-1][0] * den / carrier_hz / 0.032)
+    states = []
+    for k in range(symbols):
+        mid = (k + 0.5) * 0.032 * carrier_hz / den
+        states.append(next(inv for end, inv in edges if mid < end))
+    states += [False, False]  # the normal carrier that follows
+    bits = "".join("0" if s != p else "1" for p, s in zip([False] + states, states))
+    back = {v: k for k, v in bc.VARICODE.items()}
+    # two or more zeros end a character; what follows the last of them is the plain carrier
+    return "".join(back[c] for c in re.split("00+", bits)[:-1] if c)
+
+
+def test_varicode_table():
+    codes = list(bc.VARICODE.values())
+    assert len(set(codes)) == len(codes)
+    for c in codes:
+        assert c[0] == "1" and c[-1] == "1" and "00" not in c
+    assert bc.VARICODE["E"] == "1110111" and bc.VARICODE["0"] == "10110111" and bc.VARICODE[" "] == "1"
+
+
+@pytest.mark.parametrize("carrier", [(10_125_000, 1), (21_125_000, 1), (380_000_000, 21)])
+@pytest.mark.parametrize("text", ["N0CALL N0CALL", "W1AW/3", "AB1CDE"])
+def test_psk31_words_read_back_as_the_text(carrier, text):
+    num, den = carrier
+    words = bc.psk31_words(text, num, 0b10, 0b01, den)
+    assert _psk31_decode(words, num, 0b10, 0b01, den) == text
+    # every edge is within half a carrier cycle of a multiple of 32 ms
+    at = 0
+    for w in words[:-1]:
+        at += (w >> 2) + 2
+        k = round(at * den / num / 0.032)
+        assert abs(at - k * 0.032 * num / den) <= 0.5 + 1e-6
+
+
+def test_psk31_ends_as_it_began_and_reports_its_length():
+    for text in ("N0CALL", "W1AW", "K3"):
+        bits = bc.psk31_bits(text)
+        assert bits.count(0) % 2 == 0 and bits[:32] == [0] * 32
+        runs = bc.psk31_runs(bits)
+        assert sum(n for _, n in runs) == len(bits) and not runs[-1][0]
+    took, longest = bc.psk31_seconds("N0CALL N0CALL")
+    assert 4.5 < took < 6.0 and longest <= 0.26
+    assert bc.psk31_seconds("W3")[1] == pytest.approx(9 * 0.032)  # "3" is eight ones
+    with pytest.raises(KeyError):
+        bc.psk31_bits("N0CALL!")
+    with pytest.raises(ValueError):
+        bc.psk31_bits("  ")

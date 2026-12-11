@@ -1,0 +1,21 @@
+a second is "off" if either carrier is more than 1 count from its expected count
+18.125000 MHz  x87 /48  integer         38 s  CLK0 -1 to +3 Hz (+0.060 ppm)  CLK2 -1 to +5 Hz (+0.094 ppm)  off 20 s
+18.095238 MHz  x76 /42  integer         38 s  CLK0 +42 to +99 Hz (+7.262 ppm)  CLK2 +76 to +177 Hz (+7.331 ppm)  off 38 s
+18.095238 MHz  x(86+6/7) /48  fraction  38 s  CLK0 +6 to +32 Hz (+1.760 ppm)  CLK2 +11 to +58 Hz (+1.792 ppm)  off 38 s
+18.090000 MHz  x(86+104/125) /48  frac  38 s  CLK0 +3 to +29 Hz (+1.050 ppm)  CLK2 +5 to +52 Hz (+1.085 ppm)  off 38 s
+18.090000 MHz  x(75+489/500) /42  frac  38 s  CLK0 +6 to +127 Hz (+3.958 ppm)  CLK2 +11 to +229 Hz (+4.012 ppm)  off 38 s
+18.080000 MHz  x(86+98/125) /48  frac   38 s  CLK0 +9 to +1071 Hz (+5.598 ppm)  CLK2 +17 to +1915 Hz (+5.674 ppm)  off 38 s
+18.125000 MHz  x87 /48  integer         38 s  CLK0 -1 to +4 Hz (+0.068 ppm)  CLK2 -1 to +8 Hz (+0.102 ppm)  off 21 s
+18.095238 MHz  x76 /42  integer         38 s  CLK0 +64 to +137 Hz (+9.092 ppm)  CLK2 +116 to +248 Hz (+9.226 ppm)  off 38 s
+18.095238 MHz  x(86+6/7) /48  fraction  38 s  CLK0 +5 to +22 Hz (+1.463 ppm)  CLK2 +9 to +40 Hz (+1.501 ppm)  off 38 s
+18.090000 MHz  x(86+104/125) /48  frac  38 s  CLK0 +9 to +140 Hz (+2.318 ppm)  CLK2 +18 to +255 Hz (+2.364 ppm)  off 38 s
+18.090000 MHz  x(75+489/500) /42  frac  38 s  CLK0 +2 to +159 Hz (+1.274 ppm)  CLK2 +5 to +286 Hz (+1.309 ppm)  off 38 s
+18.080000 MHz  x(86+98/125) /48  frac   38 s  CLK0 +5 to +1840 Hz (+6.370 ppm)  CLK2 +9 to +3295 Hz (+6.419 ppm)  off 38 s
+
+18.125000 MHz  x87 /48  integer          76 s, off  41 s ( 54 %), CLK0 mean +0.064 ppm, CLK2 mean +1.776 Hz
+18.095238 MHz  x76 /42  integer          76 s, off  76 s (100 %), CLK0 mean +8.177 ppm, CLK2 mean +149.803 Hz
+18.095238 MHz  x(86+6/7) /48  fraction   76 s, off  76 s (100 %), CLK0 mean +1.611 ppm, CLK2 mean +29.789 Hz
+18.090000 MHz  x(86+104/125) /48  frac   76 s, off  76 s (100 %), CLK0 mean +1.684 ppm, CLK2 mean +31.197 Hz
+18.090000 MHz  x(75+489/500) /42  frac   76 s, off  76 s (100 %), CLK0 mean +2.616 ppm, CLK2 mean +48.132 Hz
+18.080000 MHz  x(86+98/125) /48  frac    76 s, off  76 s (100 %), CLK0 mean +5.984 ppm, CLK2 mean +109.316 Hz
+outputs off

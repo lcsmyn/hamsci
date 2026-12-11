@@ -1,0 +1,24 @@
+locked True, status 01, latched 00
+   2 s  CLK0 +0 Hz   reference copy +27482 edges   status 01 latched e0
+   3 s  CLK0 +0 Hz   reference copy +6938 edges   status 01 latched e0
+   5 s  CLK0 -1710 Hz   reference copy +691 edges   status 01 latched e0
+   7 s  CLK0 -1757 Hz   reference copy +283 edges   status 01 latched e0
+   8 s  CLK0 +11032 Hz   reference copy +19843 edges   status 01 latched e0
+   9 s  CLK0 -949 Hz   reference copy +1091 edges   status 01 latched e0
+  10 s  CLK0 +159 Hz   reference copy +147 edges   status 01 latched 00
+  30 s  -- reference 9999996.660 Hz (-0.334 ppm) from the last 21 quiet s; 7 s disturbed of 28 so far
+  60 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 58 so far
+  90 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 88 so far
+ 120 s  -- reference 9999996.576 Hz (-0.342 ppm) from the last 30 quiet s; 7 s disturbed of 118 so far
+ 150 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 148 so far
+ 180 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 178 so far
+ 210 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 208 so far
+ 240 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 238 so far
+ 270 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 268 so far
+ 300 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 298 so far
+ 330 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 328 so far
+ 360 s  -- reference 9999996.641 Hz (-0.336 ppm) from the last 30 quiet s; 7 s disturbed of 358 so far
+ 390 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 388 so far
+ 420 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 418 so far
+ 450 s  -- reference 9999996.609 Hz (-0.339 ppm) from the last 30 quiet s; 7 s disturbed of 448 so far
+7 s disturbed of 478; outputs off
