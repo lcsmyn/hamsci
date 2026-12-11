@@ -1,45 +1,68 @@
 /* plutoddc: five narrow I/Q channels from one AD9361 capture, recorded to files.
  *
  * Runs on the PlutoSky R2 (Zynq 7020, two Cortex-A9 cores, Linux, stock
- * Pluto firmware). The radio is set by radio_setup.sh: RX LO 136.25 MHz,
- * 16.25 MSPS, both integer settings of the 40 MHz reference. Behind a
+ * Pluto firmware). The radio is set by radio_setup.sh: RX LO 137.5 MHz,
+ * 20 MSPS, both integer settings of the 40 MHz reference. Behind a
  * 125 MHz upconverter the five tones sit at exact fractions of the sample
  * rate:
  *
- *   wwv5   130.000000 MHz   -5/13
- *   wwv10  135.000000 MHz   -1/13
- *   b30    135.125000 MHz   -9/130
- *   wwv15  140.000000 MHz   +3/13
- *   b17    143.095238 MHz   +115/273     (125 + 10*76/42 MHz)
+ *   wwv5   130.000 MHz   -3/8
+ *   wwv10  135.000 MHz   -1/8
+ *   b30    135.125 MHz   -19/160
+ *   wwv15  140.000 MHz   +1/8
+ *   b15    146.125 MHz   +69/160      (125 + 21.125 MHz)
+ *
+ * (Until 2026-12-06 the second beacon was at 10*76/42 MHz and the capture
+ * was 16.25 MSPS at 136.25 MHz, which does not reach 146.125 MHz; see
+ * docs/plans/pluto_21125_beacon.md.)
  *
  * Two threads share the work, one per core:
  *
  *   capture  takes the blocks of 12-bit samples from the kernel and rounds
- *            them to 8 bits, I and Q apart. Each hop of 65 samples becomes
- *            a row of 5 x 13 samples, each 13 padded to 16, so that every
- *            vector the dsp thread loads is aligned;
+ *            them to 8 bits, I and Q apart. Each hop of 80 samples is a
+ *            row of 5 x 16 samples, so that every vector the dsp thread
+ *            loads is aligned;
  *   dsp      stage 1 and stage 2, below.
  *
- * Stage 1 (NEON, 8-bit samples, 8-bit window) decimates by 65 to 250 kSPS
- * with a window of 4 x 65 samples. With x0..x3 the four pieces of the
- * samples under the window and w0..w3 the pieces of the window, it forms
+ * Everything is integer arithmetic in NEON. On this processor a vector
+ * load or store costs about as much as three multiplies, so the work is
+ * arranged to keep its sums in registers and to load each byte once.
  *
- *   s = w0 x0 + w1 x1 + w2 x2 + w3 x3      (the window folded modulo 65)
+ * Stage 1 (8-bit samples, 8-bit window) decimates by 80 to 250 kSPS with a
+ * window of 4 x 80 samples. With x0..x3 the four rows of samples under the
+ * window and w0..w3 the pieces of the window, it forms, 16 bits wide,
+ *
+ *   s = w0 x0 + w1 x1 + w2 x2 + w3 x3      (the window folded modulo 80)
  *   g = w0 x0 - w1 x1 + w2 x2 - w3 x3      (the same with alternating sign)
  *
- * as 16-bit integers. s folded modulo 13 gives the three WWV tones (bins
- * -5, -1, 3 of a 13-point transform). g gives b30 (-9/130, a 65-point
- * product) and, folded modulo 13 with alternating sign, the bin 11/26. b17
- * lies fs/546 = 29.762 kHz below that bin; it is turned to zero at 250 kSPS
- * and stage 2 flattens the bin's response across it.
+ * and folds both modulo 16 over the five sub-rows k of a row, each term
+ * divided by 8 and rounded so that the sums stay in 16 bits:
  *
- * Stage 2 (NEON, float) is one FIR per channel, to 50 kSPS (beacons) or
- * 10 kSPS (WWV). Every filter is symmetric (b17: conjugate-symmetric), so
- * every delay is constant.
+ *   G = sum s_k                             the three WWV tones (bins -6, -2, 2 of 16)
+ *   P = sum g_k e^(+j 2 pi k / 10)          b15 (+69/160); its conjugate
+ *                                           fold serves b30 (-19/160)
+ *
+ * A 16-point product with a table then gives each channel. All of this is
+ * linear, so it is done for the I samples and for the Q samples apart, the
+ * same code for both, and the two results are added as D(I) + j D(Q). The
+ * rounding adds noise about 25 dB below the rounding of the samples to
+ * 8 bits themselves.
+ *
+ * Stage 2 (16-bit samples and taps, 32-bit sums) is one FIR per channel, to
+ * 50 kSPS (beacons) or 10 kSPS (WWV). Every filter is symmetric, so every
+ * delay is constant.
  *
  * The local oscillator of every channel is exp(-j 2 pi f n), n counted from
  * the first sample of the capture, so the channels are phase- and
  * sample-aligned with each other.
+ *
+ * Storage. The files can go to a USB drive (see record_usb.sh). A flash
+ * drive can hold a write for a second or more, and the kernel keeps only a
+ * quarter second of samples, so the capture and dsp threads never touch the
+ * drive: data and log lines go through a queue to the writer thread. The
+ * writer syncs every 10 s, so a power cut or a pulled drive costs at most
+ * that much, and it stops the recording cleanly before the drive is full.
+ * That part is shared with the TRX-Duo recorder: ../common/iqfiles.h.
  *
  * Build: see build.sh. No libraries beyond libc. Needs NEON (ARMv7 or
  * arm64, so it also runs on an Apple-silicon Mac for check_ddc.py).
@@ -61,28 +84,33 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/vfs.h>
+#endif
 
 #include "filters.h"
+#include "../common/iqfiles.h"
 
-#define FS_HZ 16250000.0
-#define LO_HZ 136250000.0
+#define FS_HZ 20000000.0
+#define LO_HZ 137500000.0
 #define UPCONVERTER_HZ 125000000.0
-#define D1 65
-#define L1 260
+#define D1 80
+#define L1 320
 #define PRE_ROWS 3                    /* rows of the previous slab ahead of a slab */
 #define MAX_HOPS 4096
 #define BATCH 256                     /* hops of stage 1 between runs of stage 2 */
 #define NSLAB 4
 #define NCH 5
 
-#if STAGE1_LEN != L1 || ROW != 80
+#if STAGE1_LEN != L1 || ROW != 80 || DOT_SCALE != 2048
 #error "stage 1 tables"
 #endif
 
-enum { WWV5, WWV10, WWV15, B30, B17 };
+enum { WWV5, WWV10, WWV15, B30, B15 };
 
 struct channel {
     const char *name;
@@ -90,183 +118,41 @@ struct channel {
     double rf_hz;           /* nominal frequency at the antenna */
     int beacon;
     /* stage 2 */
-    float *hr, *hi;         /* taps, scaled to file units, padded with zeros; hi only for b17 */
+    const int16_t *hr;      /* taps, padded with zeros to taps8 */
     int taps, taps8, d2;
-    float *sr, *si;
+    double scale;           /* sum of taps x samples, over 32 -> file units */
+    int16_t *z;             /* stage 1 output, re and im interleaved: sample / 128 */
     int fill, pos, cap;
     /* output */
     int16_t *out;
     int out_n, out_cap;
     uint64_t n_out;         /* output samples made */
     uint64_t clips;
-    double power;           /* sum |y|^2 in file units since the last hand-over */
+    uint64_t power;         /* sum |y|^2 in file units since the last hand-over */
     uint64_t power_n;
 };
 
 static struct channel ch[NCH] = {
-    [WWV5]  = {.name = "wwv5",  .num = -5,  .den = 13,  .rf_hz = 5e6},
-    [WWV10] = {.name = "wwv10", .num = -1,  .den = 13,  .rf_hz = 10e6},
-    [WWV15] = {.name = "wwv15", .num = 3,   .den = 13,  .rf_hz = 15e6},
-    [B30]   = {.name = "b30",   .num = -9,  .den = 130, .rf_hz = 10.125e6,   .beacon = 1},
-    [B17]   = {.name = "b17",   .num = 115, .den = 273, .rf_hz = 380e6 / 21, .beacon = 1},
+    [WWV5]  = {.name = "wwv5",  .num = -3,  .den = 8,   .rf_hz = 5e6},
+    [WWV10] = {.name = "wwv10", .num = -1,  .den = 8,   .rf_hz = 10e6},
+    [WWV15] = {.name = "wwv15", .num = 1,   .den = 8,   .rf_hz = 15e6},
+    [B30]   = {.name = "b30",   .num = -19, .den = 160, .rf_hz = 10.125e6, .beacon = 1},
+    [B15]   = {.name = "b15",   .num = 69,  .den = 160, .rf_hz = 21.125e6, .beacon = 1},
 };
 
-/* ---- output queue and writer thread --------------------------------- */
-
-struct item {
-    struct item *next;
-    int c, n;               /* channel, complex samples */
-    int16_t data[];
-};
-
-static pthread_mutex_t q_mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t q_cv = PTHREAD_COND_INITIALIZER;
-static struct item *q_head, *q_tail;
-static size_t q_bytes, q_bytes_max;
-static volatile int stop_flag, fatal_flag;
-static const char *fatal_why = "";
-
-static char run_dir[512];
-static int file_seconds = 3600;
 static double gain = 16.0;          /* file value per 12-bit ADC count */
-static int no_files;
-
-static void fatal(const char *why)
-{
-    if (!fatal_flag) {
-        fatal_why = why;
-        fatal_flag = 1;
-    }
-    stop_flag = 1;
-    pthread_cond_broadcast(&q_cv);
-}
-
-static void push(int c, const int16_t *data, int n)
-{
-    struct item *it = malloc(sizeof *it + (size_t)n * 4);
-    if (!it) { fatal("out of memory"); return; }
-    it->next = NULL; it->c = c; it->n = n;
-    memcpy(it->data, data, (size_t)n * 4);
-    pthread_mutex_lock(&q_mu);
-    if (q_tail) q_tail->next = it; else q_head = it;
-    q_tail = it;
-    q_bytes += (size_t)n * 4;
-    if (q_bytes > q_bytes_max) q_bytes_max = q_bytes;
-    pthread_cond_signal(&q_cv);
-    pthread_mutex_unlock(&q_mu);
-    if (q_bytes > (size_t)96 << 20) fatal("storage too slow: 96 MB waiting to be written");
-}
-
-static FILE *index_fp;
-
-static void *writer(void *arg)
-{
-    (void)arg;
-    int fd[NCH];
-    uint64_t in_file[NCH] = {0}, written[NCH] = {0};
-    unsigned seq[NCH] = {0};
-    time_t last_sync = time(NULL);
-    for (int c = 0; c < NCH; c++) fd[c] = -1;
-    for (;;) {
-        pthread_mutex_lock(&q_mu);
-        while (!q_head && !stop_flag) {
-            struct timespec ts;
-            clock_gettime(CLOCK_REALTIME, &ts);
-            ts.tv_sec += 1;
-            pthread_cond_timedwait(&q_cv, &q_mu, &ts);
-        }
-        struct item *it = q_head;
-        if (it) {
-            q_head = it->next;
-            if (!q_head) q_tail = NULL;
-            q_bytes -= (size_t)it->n * 4;
-        }
-        pthread_mutex_unlock(&q_mu);
-        if (!it) break;                       /* stopping and drained */
-        int c = it->c;
-        const int16_t *p = it->data;
-        int left = it->n;
-        uint64_t per_file = (uint64_t)file_seconds * (uint64_t)(FS_HZ / D1 / ch[c].d2);
-        while (left > 0 && !no_files) {
-            if (fd[c] < 0) {
-                char path[640];
-                snprintf(path, sizeof path, "%s/%s_%05u.iq", run_dir, ch[c].name, seq[c]);
-                fd[c] = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-                if (fd[c] < 0) { fatal("cannot create a data file"); break; }
-                in_file[c] = 0;
-                struct timeval tv;
-                gettimeofday(&tv, NULL);
-                fprintf(index_fp, "{\"file\": \"%s_%05u.iq\", \"channel\": \"%s\", \"first_sample\": %llu, "
-                        "\"unix_time_at_open\": %ld.%03ld}\n", ch[c].name, seq[c], ch[c].name,
-                        (unsigned long long)written[c], (long)tv.tv_sec, (long)tv.tv_usec / 1000);
-                fflush(index_fp);
-            }
-            uint64_t room = per_file - in_file[c];
-            int n = left < (int64_t)room ? left : (int)room;
-            ssize_t w = write(fd[c], p, (size_t)n * 4);
-            if (w != (ssize_t)n * 4) { fatal("write failed (storage full or removed?)"); break; }
-            p += n * 2; left -= n; in_file[c] += n; written[c] += n;
-            if (in_file[c] == per_file) {
-                fsync(fd[c]); close(fd[c]); fd[c] = -1; seq[c]++;
-            }
-        }
-        free(it);
-        if (time(NULL) - last_sync >= 10 && !no_files) {
-            for (int k = 0; k < NCH; k++) if (fd[k] >= 0) fsync(fd[k]);
-            fsync(fileno(index_fp));
-            last_sync = time(NULL);
-        }
-    }
-    for (int c = 0; c < NCH; c++) if (fd[c] >= 0) { fsync(fd[c]); close(fd[c]); }
-    return NULL;
-}
-
-/* ---- tables -------------------------------------------------------- */
-
-/* 13-point kernels, padded to 16 with zeros: the WWV bins and bin 11/26 */
-static float k13r[4][16] __attribute__((aligned(16))), k13i[4][16] __attribute__((aligned(16)));
-static float rot42r[42], rot42i[42];
-
-static void make_tables(void)
-{
-    static const int k13[3] = {-5, -1, 3};
-    for (int c = 0; c < 3; c++)
-        for (int r = 0; r < 13; r++) {
-            double a = -2 * M_PI * (((k13[c] * r) % 13 + 13) % 13) / 13.0;
-            k13r[c][r] = (float)cos(a);
-            k13i[c][r] = (float)sin(a);
-        }
-    for (int r = 0; r < 13; r++) {
-        double a = -2 * M_PI * ((11 * r) % 26) / 26.0;
-        k13r[3][r] = (float)cos(a);
-        k13i[3][r] = (float)sin(a);
-    }
-    /* b17 at hop j: the bin's own turn per hop, (-1)^j, and the remaining
-     * -fs/546, removed with its phase counted at the window's centre:
-     * exp(+j 2 pi (65 j + 129.5) / 546) */
-    for (int j = 0; j < 42; j++) {
-        double a = 2 * M_PI * ((130 * j + 259) % 1092) / 1092.0;
-        double sgn = j & 1 ? -1.0 : 1.0;
-        rot42r[j] = (float)(sgn * cos(a));
-        rot42i[j] = (float)(sgn * sin(a));
-    }
-}
 
 /* ---- stage 2 --------------------------------------------------------- */
 
-static inline float hsum(float32x4_t v)
+/* one output: re, im are the sums of taps x samples over 32 */
+static inline void emit(struct channel *c, int32_t re, int32_t im)
 {
-    float32x2_t s = vadd_f32(vget_low_f32(v), vget_high_f32(v));
-    return vget_lane_f32(s, 0) + vget_lane_f32(s, 1);
-}
-
-static inline void emit(struct channel *c, float ar, float ai)
-{
-    c->power += (double)ar * ar + (double)ai * ai;
-    c->power_n++;
-    long qr = lrintf(ar), qi = lrintf(ai);
+    double ar = re * c->scale, ai = im * c->scale;
+    int32_t qr = (int32_t)(ar + (ar >= 0 ? 0.5 : -0.5)), qi = (int32_t)(ai + (ai >= 0 ? 0.5 : -0.5));
     if (qr > 32767) { qr = 32767; c->clips++; } else if (qr < -32768) { qr = -32768; c->clips++; }
     if (qi > 32767) { qi = 32767; c->clips++; } else if (qi < -32768) { qi = -32768; c->clips++; }
+    c->power += (uint64_t)(qr * qr) + (uint64_t)(qi * qi);
+    c->power_n++;
     c->out[2 * c->out_n] = (int16_t)qr;
     c->out[2 * c->out_n + 1] = (int16_t)qi;
     c->n_out++;
@@ -276,177 +162,239 @@ static inline void emit(struct channel *c, float ar, float ai)
     }
 }
 
-static inline void stage2_put(struct channel *c, float re, float im)
+/* Eight 32-bit lanes, each over 32 and rounded, summed: it fits 32 bits. */
+static inline int32x4_t over32(int32x4_t a, int32x4_t b)
 {
-    c->sr[c->fill] = re;
-    c->si[c->fill] = im;
-    c->fill++;
+    return vaddq_s32(vrshrq_n_s32(a, 5), vrshrq_n_s32(b, 5));
+}
+
+/* [sum of the lanes of a, sum of the lanes of b] */
+static inline int32x2_t sums(int32x4_t a, int32x4_t b)
+{
+    return vpadd_s32(vadd_s32(vget_low_s32(a), vget_high_s32(a)), vadd_s32(vget_low_s32(b), vget_high_s32(b)));
 }
 
 /* Every output the samples so far allow. Run once per BATCH hops, one
  * channel after the other, so that a channel's samples and taps stay in the
- * first-level cache while it is worked on. */
+ * first-level cache while it is worked on. The taps are scaled so that no
+ * 32-bit lane can overflow (design_filters.py); each lane takes every
+ * eighth tap. */
 static void stage2_run(struct channel *c)
 {
-    const float *hr = c->hr, *hi = c->hi;
+    const int16_t *hr = c->hr;
     const int taps8 = c->taps8;
+    const int32x4_t zero = vdupq_n_s32(0);
     while (c->fill - c->pos >= c->taps) {
-        const float *sr = c->sr + c->pos, *si = c->si + c->pos;
-        float32x4_t r0 = vdupq_n_f32(0), r1 = r0, i0 = r0, i1 = r0;
-        if (!hi) {
-            for (int j = 0; j < taps8; j += 8) {
-                float32x4_t h0 = vld1q_f32(hr + j), h1 = vld1q_f32(hr + j + 4);
-                r0 = vmlaq_f32(r0, h0, vld1q_f32(sr + j));
-                i0 = vmlaq_f32(i0, h0, vld1q_f32(si + j));
-                r1 = vmlaq_f32(r1, h1, vld1q_f32(sr + j + 4));
-                i1 = vmlaq_f32(i1, h1, vld1q_f32(si + j + 4));
-            }
-        } else {
-            for (int j = 0; j < taps8; j += 4) {
-                float32x4_t a = vld1q_f32(hr + j), b = vld1q_f32(hi + j);
-                float32x4_t x = vld1q_f32(sr + j), y = vld1q_f32(si + j);
-                r0 = vmlaq_f32(r0, a, x);
-                r1 = vmlsq_f32(r1, b, y);
-                i0 = vmlaq_f32(i0, a, y);
-                i1 = vmlaq_f32(i1, b, x);
-            }
+        const int16_t *z = c->z + 2 * c->pos;
+        int32x4_t r0 = zero, r1 = zero, i0 = zero, i1 = zero;
+        for (int j = 0; j < taps8; j += 8) {
+            int16x8_t h = vld1q_s16(hr + j);
+            int16x8x2_t v = vld2q_s16(z + 2 * j);
+            r0 = vmlal_s16(r0, vget_low_s16(h), vget_low_s16(v.val[0]));
+            i0 = vmlal_s16(i0, vget_low_s16(h), vget_low_s16(v.val[1]));
+            r1 = vmlal_s16(r1, vget_high_s16(h), vget_high_s16(v.val[0]));
+            i1 = vmlal_s16(i1, vget_high_s16(h), vget_high_s16(v.val[1]));
         }
-        emit(c, hsum(vaddq_f32(r0, r1)), hsum(vaddq_f32(i0, i1)));
+        int32x2_t ri = sums(over32(r0, r1), over32(i0, i1));
+        emit(c, vget_lane_s32(ri, 0), vget_lane_s32(ri, 1));
         c->pos += c->d2;
     }
     int keep = c->fill - c->pos;
-    memmove(c->sr, c->sr + c->pos, (size_t)keep * sizeof(float));
-    memmove(c->si, c->si + c->pos, (size_t)keep * sizeof(float));
+    memmove(c->z, c->z + 2 * c->pos, (size_t)keep * 2 * sizeof(int16_t));
     c->fill = keep;
     c->pos = 0;
 }
-
-/* ---- stage 1 --------------------------------------------------------- */
-
-static uint64_t hop_count;          /* stage 1 outputs made */
-static uint64_t skip_hops = 3;      /* the first window must start at sample 0 */
-
-/* 13 values (in 16 lanes) of: sum over the five sub-rows k of sign^k v[16 k + r], as float */
-static inline void fold13(const int16_t *v, int alt, float32x4_t out[4])
-{
-    int16x8_t a0 = vld1q_s16(v), a1 = vld1q_s16(v + 8);
-    int16x8_t b0 = vld1q_s16(v + 16), b1 = vld1q_s16(v + 24);
-    int16x8_t c0 = vld1q_s16(v + 32), c1 = vld1q_s16(v + 40);
-    int16x8_t d0 = vld1q_s16(v + 48), d1 = vld1q_s16(v + 56);
-    int16x8_t e0 = vld1q_s16(v + 64), e1 = vld1q_s16(v + 72);
-    int32x4_t t0, t1, t2, t3;
-    if (alt) {
-        t0 = vsubl_s16(vget_low_s16(a0), vget_low_s16(b0));
-        t1 = vsubl_s16(vget_high_s16(a0), vget_high_s16(b0));
-        t2 = vsubl_s16(vget_low_s16(a1), vget_low_s16(b1));
-        t3 = vsubl_s16(vget_high_s16(a1), vget_high_s16(b1));
-        t0 = vsubw_s16(vaddw_s16(t0, vget_low_s16(c0)), vget_low_s16(d0));
-        t1 = vsubw_s16(vaddw_s16(t1, vget_high_s16(c0)), vget_high_s16(d0));
-        t2 = vsubw_s16(vaddw_s16(t2, vget_low_s16(c1)), vget_low_s16(d1));
-        t3 = vsubw_s16(vaddw_s16(t3, vget_high_s16(c1)), vget_high_s16(d1));
-    } else {
-        t0 = vaddl_s16(vget_low_s16(a0), vget_low_s16(b0));
-        t1 = vaddl_s16(vget_high_s16(a0), vget_high_s16(b0));
-        t2 = vaddl_s16(vget_low_s16(a1), vget_low_s16(b1));
-        t3 = vaddl_s16(vget_high_s16(a1), vget_high_s16(b1));
-        t0 = vaddw_s16(vaddw_s16(t0, vget_low_s16(c0)), vget_low_s16(d0));
-        t1 = vaddw_s16(vaddw_s16(t1, vget_high_s16(c0)), vget_high_s16(d0));
-        t2 = vaddw_s16(vaddw_s16(t2, vget_low_s16(c1)), vget_low_s16(d1));
-        t3 = vaddw_s16(vaddw_s16(t3, vget_high_s16(c1)), vget_high_s16(d1));
-    }
-    out[0] = vcvtq_f32_s32(vaddw_s16(t0, vget_low_s16(e0)));
-    out[1] = vcvtq_f32_s32(vaddw_s16(t1, vget_high_s16(e0)));
-    out[2] = vcvtq_f32_s32(vaddw_s16(t2, vget_low_s16(e1)));
-    out[3] = vcvtq_f32_s32(vaddw_s16(t3, vget_high_s16(e1)));
-}
-
-/* sum over r of (fi + j fq)[r] (kr + j ki)[r] */
-static inline void dot13(const float32x4_t fi[4], const float32x4_t fq[4], int k, float *re, float *im)
-{
-    float32x4_t r0 = vdupq_n_f32(0), r1 = r0, i0 = r0, i1 = r0;
-    for (int v = 0; v < 4; v++) {
-        float32x4_t a = vld1q_f32(k13r[k] + 4 * v), b = vld1q_f32(k13i[k] + 4 * v);
-        r0 = vmlaq_f32(r0, fi[v], a);
-        r1 = vmlsq_f32(r1, fq[v], b);
-        i0 = vmlaq_f32(i0, fi[v], b);
-        i1 = vmlaq_f32(i1, fq[v], a);
-    }
-    *re = hsum(vaddq_f32(r0, r1));
-    *im = hsum(vaddq_f32(i0, i1));
-}
-
-/* One plane of a window: x points at four rows, oldest first. s and g for
- * the 80 places of a row, and g into the b30 sums. Four sums, taken in
- * turn, so that no multiply-accumulate waits for the one before it. */
-#define PLANE(x, S, G, c0, c1, s0, s1)                                                     \
-    for (int m = 0; m < ROW; m += 16) {                                                    \
-        int8x16_t x0 = vld1q_s8((x) + m), x1 = vld1q_s8((x) + ROW + m);                    \
-        int8x16_t x2 = vld1q_s8((x) + 2 * ROW + m), x3 = vld1q_s8((x) + 3 * ROW + m);      \
-        int8x16_t w0 = vld1q_s8(stage1_seg + m), w1 = vld1q_s8(stage1_seg + ROW + m);      \
-        int8x16_t w2 = vld1q_s8(stage1_seg + 2 * ROW + m), w3 = vld1q_s8(stage1_seg + 3 * ROW + m); \
-        int16x8_t ul = vmull_s8(vget_low_s8(w0), vget_low_s8(x0));                         \
-        int16x8_t uh = vmull_s8(vget_high_s8(w0), vget_high_s8(x0));                       \
-        int16x8_t vl = vmull_s8(vget_low_s8(w1), vget_low_s8(x1));                         \
-        int16x8_t vh = vmull_s8(vget_high_s8(w1), vget_high_s8(x1));                       \
-        ul = vmlal_s8(ul, vget_low_s8(w2), vget_low_s8(x2));                               \
-        uh = vmlal_s8(uh, vget_high_s8(w2), vget_high_s8(x2));                             \
-        vl = vmlal_s8(vl, vget_low_s8(w3), vget_low_s8(x3));                               \
-        vh = vmlal_s8(vh, vget_high_s8(w3), vget_high_s8(x3));                             \
-        int16x8_t cl = vld1q_s16(b30_cos + m), chh = vld1q_s16(b30_cos + m + 8);           \
-        int16x8_t sl = vld1q_s16(b30_sin + m), sh = vld1q_s16(b30_sin + m + 8);            \
-        int16x8_t gl = vsubq_s16(ul, vl), gh = vsubq_s16(uh, vh);                          \
-        vst1q_s16((S) + m, vaddq_s16(ul, vl));                                             \
-        vst1q_s16((S) + m + 8, vaddq_s16(uh, vh));                                         \
-        vst1q_s16((G) + m, gl);                                                            \
-        vst1q_s16((G) + m + 8, gh);                                                        \
-        c0 = vmlal_s16(c0, vget_low_s16(gl), vget_low_s16(cl));                            \
-        s0 = vmlal_s16(s0, vget_low_s16(gl), vget_low_s16(sl));                            \
-        c1 = vmlal_s16(c1, vget_high_s16(gl), vget_high_s16(cl));                          \
-        s1 = vmlal_s16(s1, vget_high_s16(gl), vget_high_s16(sl));                          \
-        c0 = vmlal_s16(c0, vget_low_s16(gh), vget_low_s16(chh));                           \
-        s0 = vmlal_s16(s0, vget_low_s16(gh), vget_low_s16(sh));                            \
-        c1 = vmlal_s16(c1, vget_high_s16(gh), vget_high_s16(chh));                         \
-        s1 = vmlal_s16(s1, vget_high_s16(gh), vget_high_s16(sh));                          \
-    }
 
 static void stage2_all(void)
 {
     for (int c = 0; c < NCH; c++) stage2_run(&ch[c]);
 }
 
+/* ---- stage 1 --------------------------------------------------------- */
+
+static uint64_t hop_count;          /* stage 1 outputs made */
+static unsigned skip_hops = 3;      /* the first window must start at sample 0 */
+
+#define INLINE static inline __attribute__((always_inline))
+#define LO(v) vget_low_s16(v)
+#define HI(v) vget_high_s16(v)
+
+/* [sum f c, sum f s] over the 16 places of f, for the I plane; for the Q
+ * plane, whose samples count as j times themselves, [-sum f s, sum f c] */
+INLINE int32x2_t dot_real(int16x8_t fl, int16x8_t fh, const int16_t *t, int q)
+{
+    int16x8_t cl = vld1q_s16(t), chh = vld1q_s16(t + 8), sl = vld1q_s16(t + 16), sh = vld1q_s16(t + 24);
+    int32x4_t c0 = vmull_s16(LO(fl), LO(cl)), s0 = vmull_s16(LO(fl), LO(sl));
+    int32x4_t c1 = vmull_s16(HI(fl), HI(cl)), s1 = vmull_s16(HI(fl), HI(sl));
+    c0 = vmlal_s16(c0, LO(fh), LO(chh));
+    s0 = vmlal_s16(s0, LO(fh), LO(sh));
+    c1 = vmlal_s16(c1, HI(fh), HI(chh));
+    s1 = vmlal_s16(s1, HI(fh), HI(sh));
+    int32x4_t c = vaddq_s32(c0, c1), s = vaddq_s32(s0, s1);
+    return q ? sums(vnegq_s32(s), c) : sums(c, s);
+}
+
+/* the same for the complex sums pa + j pb: (pa + j pb)(c + j s), or with
+ * conj set (pa - j pb)(c + j s) */
+INLINE int32x2_t dot_complex(int16x8_t al, int16x8_t ah, int16x8_t bl, int16x8_t bh, const int16_t *t, int q, int conj)
+{
+    int16x8_t cl = vld1q_s16(t), chh = vld1q_s16(t + 8), sl = vld1q_s16(t + 16), sh = vld1q_s16(t + 24);
+    int32x4_t r0 = vmull_s16(LO(al), LO(cl)), i0 = vmull_s16(LO(al), LO(sl));
+    int32x4_t r1 = vmull_s16(HI(al), HI(cl)), i1 = vmull_s16(HI(al), HI(sl));
+    r0 = vmlal_s16(r0, LO(ah), LO(chh));
+    i0 = vmlal_s16(i0, LO(ah), LO(sh));
+    r1 = vmlal_s16(r1, HI(ah), HI(chh));
+    i1 = vmlal_s16(i1, HI(ah), HI(sh));
+    if (conj) {
+        r0 = vmlal_s16(r0, LO(bl), LO(sl));
+        i0 = vmlsl_s16(i0, LO(bl), LO(cl));
+        r1 = vmlal_s16(r1, HI(bl), HI(sl));
+        i1 = vmlsl_s16(i1, HI(bl), HI(cl));
+        r0 = vmlal_s16(r0, LO(bh), LO(sh));
+        i0 = vmlsl_s16(i0, LO(bh), LO(chh));
+        r1 = vmlal_s16(r1, HI(bh), HI(sh));
+        i1 = vmlsl_s16(i1, HI(bh), HI(chh));
+    } else {
+        r0 = vmlsl_s16(r0, LO(bl), LO(sl));
+        i0 = vmlal_s16(i0, LO(bl), LO(cl));
+        r1 = vmlsl_s16(r1, HI(bl), HI(sl));
+        i1 = vmlal_s16(i1, HI(bl), HI(cl));
+        r0 = vmlsl_s16(r0, LO(bh), LO(sh));
+        i0 = vmlal_s16(i0, LO(bh), LO(chh));
+        r1 = vmlsl_s16(r1, HI(bh), HI(sh));
+        i1 = vmlal_s16(i1, HI(bh), HI(chh));
+    }
+    int32x4_t re = vaddq_s32(r0, r1), im = vaddq_s32(i0, i1);
+    return q ? sums(vnegq_s32(im), re) : sums(re, im);
+}
+
+/* one [re, im] pair of v (lane 0 or 1) to a channel's stage 2 input */
+#define put2(c, v, lane)                                                                   \
+    do {                                                                                   \
+        vst1_lane_s32((int32_t *)(void *)((c)->z + 2 * (c)->fill), vreinterpret_s32_s16(v), lane); \
+        (c)->fill++;                                                                       \
+    } while (0)
+
+/* A channel's sum from one plane. The I plane's is set aside; the Q plane's
+ * is added to it and the total goes to stage 2. The totals are 256 x the
+ * windowed samples; 1/128 of those is kept, in 16 bits. */
+INLINE void finish(int c, int32x2_t d, int q, int32_t part[NCH][2])
+{
+    if (!q) {
+        vst1_s32(part[c], d);
+        return;
+    }
+    d = vadd_s32(d, vld1_s32(part[c]));
+    int16x4_t z = vqrshrn_n_s32(vcombine_s32(d, d), 15);
+    put2(&ch[c], z, 0);
+}
+
+/* One plane of one window: its share of the five channels' sums.
+ * x: four rows, oldest first; w: the window, [sub-row][piece][16];
+ * fk: the constants of the fold, [sub-row][4]; q: 0 for the I plane, 1 for
+ * the Q plane. The loops are kept as loops on purpose: unrolled, the
+ * compiler mixes the sub-rows and runs out of registers. */
+INLINE void plane(const int8_t *x, const int8_t *w, const int16_t *fk, const int16_t *twwv, const int16_t *t30,
+                  const int16_t *t15, int q, int32_t part[NCH][2])
+{
+    int16x8_t gl = vdupq_n_s16(0), gh = gl, pal = gl, pah = gl, pbl = gl, pbh = gl;
+#if defined(__arm__)
+    /* The loop below in assembly, for the Cortex-A9: left to itself the
+     * compiler loads all eight vectors first and then has no registers left
+     * for the sums. The order also keeps each result away from its first
+     * use by as long as the NEON pipeline needs. q0-q7 are scratch. */
+    {
+        const int8_t *x0 = x, *x1 = x + ROW, *x2 = x + 2 * ROW, *x3 = x + 3 * ROW;
+        int n = 5;
+        __asm__ volatile(
+            "1:\n"
+            "vld1.8   {d0, d1}, [%[w]:128]!\n"          /* w0 */
+            "vld1.8   {d2, d3}, [%[x0]:128]!\n"
+            "vld1.8   {d4, d5}, [%[w]:128]!\n"          /* w1 */
+            "vld1.8   {d6, d7}, [%[x1]:128]!\n"
+            "vmull.s8 q4, d0, d2\n"                     /* ul */
+            "vmull.s8 q5, d1, d3\n"                     /* uh */
+            "vld1.8   {d0, d1}, [%[w]:128]!\n"          /* w2 */
+            "vld1.8   {d2, d3}, [%[x2]:128]!\n"
+            "vmull.s8 q6, d4, d6\n"                     /* vl */
+            "vmull.s8 q7, d5, d7\n"                     /* vh */
+            "vld1.8   {d4, d5}, [%[w]:128]!\n"          /* w3 */
+            "vld1.8   {d6, d7}, [%[x3]:128]!\n"
+            "vmlal.s8 q4, d0, d2\n"
+            "vmlal.s8 q5, d1, d3\n"
+            "vld1.16  {d0}, [%[fk]:64]!\n"              /* the fold constants of this sub-row */
+            "vmlal.s8 q6, d4, d6\n"
+            "vmlal.s8 q7, d5, d7\n"
+            "vsub.i16 q2, q4, q6\n"                     /* dl */
+            "vadd.i16 q1, q4, q6\n"                     /* sl */
+            "vsub.i16 q3, q5, q7\n"                     /* dh */
+            "vadd.i16 q4, q5, q7\n"                     /* sh */
+            "vqrdmulh.s16 q5, q2, d0[0]\n"
+            "vqrdmulh.s16 q6, q3, d0[0]\n"
+            "vrsra.s16 %q[gl], q1, #3\n"
+            "vrsra.s16 %q[gh], q4, #3\n"
+            "vqrdmulh.s16 q2, q2, d0[1]\n"
+            "vqrdmulh.s16 q3, q3, d0[1]\n"
+            "vadd.i16 %q[pal], %q[pal], q5\n"
+            "vadd.i16 %q[pah], %q[pah], q6\n"
+            "vadd.i16 %q[pbl], %q[pbl], q2\n"
+            "vadd.i16 %q[pbh], %q[pbh], q3\n"
+            "subs     %[n], %[n], #1\n"
+            "bne      1b\n"
+            : [gl] "+w"(gl), [gh] "+w"(gh), [pal] "+w"(pal), [pah] "+w"(pah), [pbl] "+w"(pbl), [pbh] "+w"(pbh),
+              [w] "+r"(w), [fk] "+r"(fk), [x0] "+r"(x0), [x1] "+r"(x1), [x2] "+r"(x2), [x3] "+r"(x3), [n] "+r"(n)
+            :
+            : "q0", "q1", "q2", "q3", "q4", "q5", "q6", "q7", "cc");
+    }
+#else
+#pragma clang loop unroll(disable)
+    for (int k = 0; k < 5; k++, x += 16, w += 64, fk += 4) {
+        /* u = w0 x0 + w2 x2, v = w1 x1 + w3 x3 for the 16 places of sub-row k */
+        int8x16_t w0 = vld1q_s8(w), x0 = vld1q_s8(x);
+        int16x8_t ul = vmull_s8(vget_low_s8(w0), vget_low_s8(x0));
+        int16x8_t uh = vmull_s8(vget_high_s8(w0), vget_high_s8(x0));
+        int8x16_t w1 = vld1q_s8(w + 16), x1 = vld1q_s8(x + ROW);
+        int16x8_t vl = vmull_s8(vget_low_s8(w1), vget_low_s8(x1));
+        int16x8_t vh = vmull_s8(vget_high_s8(w1), vget_high_s8(x1));
+        int8x16_t w2 = vld1q_s8(w + 32), x2 = vld1q_s8(x + 2 * ROW);
+        ul = vmlal_s8(ul, vget_low_s8(w2), vget_low_s8(x2));
+        uh = vmlal_s8(uh, vget_high_s8(w2), vget_high_s8(x2));
+        int8x16_t w3 = vld1q_s8(w + 48), x3 = vld1q_s8(x + 3 * ROW);
+        vl = vmlal_s8(vl, vget_low_s8(w3), vget_low_s8(x3));
+        vh = vmlal_s8(vh, vget_high_s8(w3), vget_high_s8(x3));
+        int16x4_t t = vld1_s16(fk);
+        int16x8_t dl = vsubq_s16(ul, vl), dh = vsubq_s16(uh, vh);
+        gl = vrsraq_n_s16(gl, vaddq_s16(ul, vl), 3);
+        gh = vrsraq_n_s16(gh, vaddq_s16(uh, vh), 3);
+        pal = vaddq_s16(pal, vqrdmulhq_lane_s16(dl, t, 0));
+        pah = vaddq_s16(pah, vqrdmulhq_lane_s16(dh, t, 0));
+        pbl = vaddq_s16(pbl, vqrdmulhq_lane_s16(dl, t, 1));
+        pbh = vaddq_s16(pbh, vqrdmulhq_lane_s16(dh, t, 1));
+    }
+#endif
+#pragma clang loop unroll(disable)
+    for (int c = WWV5; c <= WWV15; c++, twwv += 32) finish(c, dot_real(gl, gh, twwv, q), q, part);
+    finish(B30, dot_complex(pal, pah, pbl, pbh, t30, q, 1), q, part);
+    finish(B15, dot_complex(pal, pah, pbl, pbh, t15, q, 0), q, part);
+}
+
 /* hops windows; window h is the four rows from xi + ROW h */
 static void process(const int8_t *xi, const int8_t *xq, int hops)
 {
-    int16_t si[ROW] __attribute__((aligned(16))), sq[ROW] __attribute__((aligned(16)));
-    int16_t gi[ROW] __attribute__((aligned(16))), gq[ROW] __attribute__((aligned(16)));
+    /* The tables are constants, and the compiler, seeing their contents,
+     * rearranges the vector code around the zeros in them and runs out of
+     * registers. Hide the contents from it. */
+    const int8_t *w = stage1_w;
+    const int16_t *fk = fold_k, *twwv = dot_wwv, *tb30 = dot_b30, *tb15 = dot_b15;
+    __asm__ volatile("" : "+r"(w), "+r"(fk), "+r"(twwv), "+r"(tb30), "+r"(tb15));
     int pending = 0;
     for (int hop = 0; hop < hops; hop++, xi += ROW, xq += ROW) {
         if (skip_hops) { skip_hops--; continue; }
-        int32x4_t ic0 = vdupq_n_s32(0), ic1 = ic0, is0 = ic0, is1 = ic0;
-        int32x4_t qc0 = ic0, qc1 = ic0, qs0 = ic0, qs1 = ic0;
-        PLANE(xi, si, gi, ic0, ic1, is0, is1)
-        PLANE(xq, sq, gq, qc0, qc1, qs0, qs1)
-        uint64_t j = hop_count++;
-        /* b30: (gi + j gq)(cos + j sin), sign turning every hop */
-        float sgn = j & 1 ? -1.0f : 1.0f;
-        float b30r = sgn * hsum(vcvtq_f32_s32(vsubq_s32(vaddq_s32(ic0, ic1), vaddq_s32(qs0, qs1))));
-        float b30i = sgn * hsum(vcvtq_f32_s32(vaddq_s32(vaddq_s32(is0, is1), vaddq_s32(qc0, qc1))));
-        float32x4_t fi[4], fq[4];
-        float re[3], im[3], br, bi;
-        fold13(si, 0, fi);
-        fold13(sq, 0, fq);
-        dot13(fi, fq, 0, &re[0], &im[0]);
-        dot13(fi, fq, 1, &re[1], &im[1]);
-        dot13(fi, fq, 2, &re[2], &im[2]);
-        fold13(gi, 1, fi);
-        fold13(gq, 1, fq);
-        dot13(fi, fq, 3, &br, &bi);
-        int m = (int)(j % 42);
-        stage2_put(&ch[WWV5], re[0], im[0]);
-        stage2_put(&ch[WWV10], re[1], im[1]);
-        stage2_put(&ch[WWV15], re[2], im[2]);
-        stage2_put(&ch[B30], b30r, b30i);
-        stage2_put(&ch[B17], br * rot42r[m] - bi * rot42i[m], br * rot42i[m] + bi * rot42r[m]);
+        const int16_t *t30 = tb30 + 32 * (hop_count & 1), *t15 = tb15 + 32 * (hop_count & 1);
+        hop_count++;
+        int32_t part[NCH][2] __attribute__((aligned(16)));
+        plane(xi, w, fk, twwv, t30, t15, 0, part);
+        plane(xq, w, fk, twwv, t30, t15, 1, part);
         if (++pending == BATCH) { stage2_all(); pending = 0; }
     }
     if (pending) stage2_all();
@@ -470,16 +418,8 @@ static uint64_t adc_n;
 
 /* shared statistics, handed over by the dsp thread after every slab */
 static pthread_mutex_t st_mu = PTHREAD_MUTEX_INITIALIZER;
-static double st_power[NCH];
-static uint64_t st_power_n[NCH], st_clips;
+static uint64_t st_power[NCH], st_power_n[NCH], st_clips;
 static double st_dsp_cpu;           /* CPU seconds used by the dsp thread */
-
-static double my_cpu(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
-}
 
 static struct slab *slab_next_free(void)
 {
@@ -499,22 +439,14 @@ static void slab_post(void)
 }
 
 /* 12-bit samples in 16-bit words, I and Q interleaved, to rounded 8-bit
- * rows. Each 13 samples become 16 bytes; the last three are the next three
- * samples again (the window is zero there), or zero at the end of a block. */
+ * rows: each 16 samples become 16 bytes of I and 16 bytes of Q. */
 static void narrow(const int16_t *iq, int hops, int8_t *di, int8_t *dq)
 {
     int8x16_t pk = vdupq_n_s8(0);
     const int subs = hops * 5;
     const int8_t *i0 = di, *q0 = dq;
-    for (int j = 0; j < subs; j++, iq += 26, di += 16, dq += 16) {
-        int16_t tail[32];
-        const int16_t *p = iq;
-        if (j == subs - 1) {
-            memcpy(tail, iq, 26 * sizeof(int16_t));
-            memset(tail + 26, 0, 6 * sizeof(int16_t));
-            p = tail;
-        }
-        int16x8x2_t a = vld2q_s16(p), b = vld2q_s16(p + 16);
+    for (int j = 0; j < subs; j++, iq += 32, di += 16, dq += 16) {
+        int16x8x2_t a = vld2q_s16(iq), b = vld2q_s16(iq + 16);
         int8x16_t vi = vcombine_s8(vqrshrn_n_s16(a.val[0], 4), vqrshrn_n_s16(b.val[0], 4));
         int8x16_t vq = vcombine_s8(vqrshrn_n_s16(a.val[1], 4), vqrshrn_n_s16(b.val[1], 4));
         vst1q_s8(di, vi);
@@ -526,9 +458,8 @@ static void narrow(const int16_t *iq, int hops, int8_t *di, int8_t *dq)
     for (int v = 0; v < 16; v++) if (p[v] > adc_peak) adc_peak = p[v];
     int m = subs < 160 ? subs : 160;            /* the rms from the head of the block */
     long ss = 0;
-    for (int j = 0; j < m; j++)
-        for (int r = 0; r < 13; r++) ss += i0[16 * j + r] * i0[16 * j + r] + q0[16 * j + r] * q0[16 * j + r];
-    adc_sumsq += (double)ss; adc_n += (uint64_t)m * 13;
+    for (int j = 0; j < 16 * m; j++) ss += i0[j] * i0[j] + q0[j] * q0[j];
+    adc_sumsq += (double)ss; adc_n += (uint64_t)m * 16;
     in_count += (uint64_t)hops * D1;
 }
 
@@ -586,24 +517,6 @@ static void dsp_finish(pthread_t th)
     pthread_cond_broadcast(&s_cv);
     pthread_mutex_unlock(&s_mu);
     pthread_join(th, NULL);
-}
-
-static void pin(pthread_t th, int cpu, int fifo_prio)
-{
-#ifdef __linux__
-    if (sysconf(_SC_NPROCESSORS_ONLN) > 1) {
-        cpu_set_t set;
-        CPU_ZERO(&set);
-        CPU_SET(cpu, &set);
-        pthread_setaffinity_np(th, sizeof set, &set);
-    }
-    if (fifo_prio > 0) {
-        struct sched_param sp = {.sched_priority = fifo_prio};
-        if (pthread_setschedparam(th, SCHED_FIFO, &sp)) fprintf(stderr, "SCHED_FIFO refused (continuing)\n");
-    }
-#else
-    (void)th; (void)cpu; (void)fifo_prio;
-#endif
 }
 
 /* ---- IIO ------------------------------------------------------------ */
@@ -688,15 +601,6 @@ static long dma_status(int clear)
     return v;
 }
 
-static void on_signal(int s) { (void)s; stop_flag = 1; }
-
-static double now_mono(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
-}
-
 /* ---- metadata -------------------------------------------------------- */
 
 static void write_meta(const char *station)
@@ -753,43 +657,23 @@ static void write_meta(const char *station)
     fflush(f); fsync(fileno(f)); fclose(f);
 }
 
-static int next_run(const char *out)
-{
-    int best = -1;
-    DIR *d = opendir(out);
-    if (!d) return -1;
-    struct dirent *e;
-    while ((e = readdir(d))) {
-        int n;
-        if (sscanf(e->d_name, "run_%d", &n) == 1 && n > best) best = n;
-    }
-    closedir(d);
-    return best + 1;
-}
-
 /* ---- main ------------------------------------------------------------ */
 
 static void usage(void)
 {
     fprintf(stderr,
         "plutoddc [-o dir] [-t seconds] [-f file_seconds] [-g gain] [-s station] [-r report_s] [-b seconds]\n"
-        "  -o dir      where to make run_NNNN (default: no files, statistics only)\n"
+        "  -o dir      where to make run_NNNN_pluto (default: no files, statistics only);\n"
+        "              for a USB drive use record_usb.sh, which also remounts it\n"
         "  -t seconds  stop after this long (default: run until killed)\n"
         "  -f seconds  length of each data file (default 3600)\n"
         "  -g gain     file value per 12-bit ADC count (default 16)\n"
         "  -r seconds  statistics interval (default 10)\n"
-        "  -B hops     capture block, in units of 65 samples (default 1024, at most %d)\n"
+        "  -B hops     capture block, in units of 80 samples (default 1024, at most %d)\n"
         "  -N blocks   capture blocks in the kernel's queue (default 64)\n"
         "  -b seconds  benchmark: process this much noise from memory, no radio\n"
         "  -i file     test: take int16 I/Q from a file instead of the radio\n", MAX_HOPS);
     exit(2);
-}
-
-static float *padded(const float *h, int n, int n8, double scale)
-{
-    float *p = calloc((size_t)n8, sizeof(float));
-    if (p) for (int i = 0; i < n; i++) p[i] = (float)(h[i] * scale);
-    return p;
 }
 
 int main(int argc, char **argv)
@@ -815,27 +699,25 @@ int main(int argc, char **argv)
     if (file_seconds < 1 || report_s < 1 || block_hops < 8 || block_hops > MAX_HOPS || n_blocks < 4 || n_blocks > 1024) usage();
     const int block = block_hops * D1;          /* samples */
     no_files = !out;
-    make_tables();
-    /* 8-bit sample x window sum -> file units: one 8-bit count is 16 on the 12-bit scale */
-    const double unit = gain * 16.0 / STAGE1_SUM;
+    /* Stage 2 sees the windowed 8-bit samples over 128, times its taps'
+     * scale, and hands on its sums over 32. One 8-bit count is 16 on the
+     * 12-bit scale, and the window's sum is STAGE1_SUM. */
+    const double unit = gain * 16.0 * 128.0 * 32.0 / STAGE1_SUM;
+    iq_prog = "plutoddc";
+    iq_nch = NCH;
     for (int c = 0; c < NCH; c++) {
         struct channel *k = &ch[c];
-        k->taps = k->beacon ? STAGE2_BEACON_LEN : STAGE2_WWV_LEN;
-        k->taps8 = (k->taps + 7) & ~7;
         k->d2 = k->beacon ? 5 : 25;
-        if (c == B30) k->hr = padded(stage2_b30, k->taps, k->taps8, unit / B30_SCALE);
-        else if (c == B17) {
-            k->hr = padded(stage2_b17_re, k->taps, k->taps8, unit);
-            k->hi = padded(stage2_b17_im, k->taps, k->taps8, unit);
-            if (!k->hi) return 1;
-        } else if (c == WWV5) k->hr = padded(stage2_wwv, k->taps, k->taps8, unit);
-        else k->hr = ch[WWV5].hr;                       /* one copy for the three */
+        iq_name[c] = k->name;
+        iq_rate[c] = FS_HZ / D1 / k->d2;
+        if (k->beacon) { k->hr = stage2_beacon; k->taps = STAGE2_BEACON_LEN; k->scale = unit / STAGE2_BEACON_SCALE; }
+        else { k->hr = stage2_wwv; k->taps = STAGE2_WWV_LEN; k->scale = unit / STAGE2_WWV_SCALE; }
+        k->taps8 = (k->taps + 7) & ~7;
         k->cap = k->taps8 + BATCH;
-        k->sr = calloc((size_t)k->cap + 8, sizeof(float));
-        k->si = calloc((size_t)k->cap + 8, sizeof(float));
+        k->z = calloc(((size_t)k->cap + 8) * 2, sizeof(int16_t));
         k->out_cap = (int)(FS_HZ / D1 / k->d2 / 4);      /* a quarter second */
         k->out = malloc((size_t)k->out_cap * 4);
-        if (!k->hr || !k->sr || !k->si || !k->out) return 1;
+        if (!k->z || !k->out) return 1;
     }
     for (int i = 0; i < NSLAB; i++) {
         size_t bytes = (PRE_ROWS + MAX_HOPS) * ROW;
@@ -871,8 +753,9 @@ int main(int argc, char **argv)
     if (out) {
         int n = next_run(out);
         if (n < 0) { fprintf(stderr, "cannot read %s\n", out); return 1; }
-        snprintf(run_dir, sizeof run_dir, "%s/run_%04d", out, n);
+        snprintf(run_dir, sizeof run_dir, "%s/run_%04d_pluto", out, n);
         if (mkdir(run_dir, 0755) < 0) { perror(run_dir); return 1; }
+        if (!in_file && storage_check() < 0) { rmdir(run_dir); return 1; }
         char p[640];
         snprintf(p, sizeof p, "%s/index.jsonl", run_dir);
         index_fp = fopen(p, "w");
@@ -880,7 +763,6 @@ int main(int argc, char **argv)
         write_meta(station);
     }
     char p[640];
-    FILE *log_fp = NULL;
     if (out) {
         snprintf(p, sizeof p, "%s/log.jsonl", run_dir);
         log_fp = fopen(p, "w");
@@ -971,7 +853,7 @@ int main(int argc, char **argv)
             uint64_t clips;
             pthread_mutex_lock(&st_mu);
             for (int c = 0; c < NCH; c++) {
-                pw[c] = st_power[c] / (st_power_n[c] ? st_power_n[c] : 1);
+                pw[c] = (double)st_power[c] / (st_power_n[c] ? st_power_n[c] : 1);
                 st_power[c] = 0; st_power_n[c] = 0;
             }
             clips = st_clips; st_clips = 0;
@@ -992,9 +874,11 @@ int main(int argc, char **argv)
             for (int c = 0; c < NCH; c++)
                 n += snprintf(line + n, sizeof line - n, "%s\"%s\": %.1f", c ? ", " : "", ch[c].name,
                               10 * log10(pw[c] / (full * full) + 1e-30));
-            n += snprintf(line + n, sizeof line - n, "}, \"file_clips\": %llu}\n", (unsigned long long)clips);
+            n += snprintf(line + n, sizeof line - n, "}, \"file_clips\": %llu", (unsigned long long)clips);
+            if (out) n += snprintf(line + n, sizeof line - n, ", \"storage_free_mb\": %ld", (long)storage_free_mb);
+            n += snprintf(line + n, sizeof line - n, "}\n");
             fputs(line, stdout); fflush(stdout);
-            if (log_fp) { fputs(line, log_fp); fflush(log_fp); }
+            if (log_fp) push(IQ_LOG, line, n);       /* the writer thread puts it in the file */
             adc_peak = 0; adc_sumsq = 0; adc_n = 0; q_bytes_max = 0;
             cap_last = cap; dsp_last = dsp; in_last = in_count;
             t_report += report_s;

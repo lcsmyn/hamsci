@@ -6,9 +6,9 @@ GAIN=${2:-40}
 echo 0 > $P/in_out_voltage_filter_fir_en
 cat $DIR/ad9361_fir.ftr > $P/filter_fir_config || exit 1
 echo 1 > $P/in_out_voltage_filter_fir_en || exit 1
-echo 16250000 > $P/in_voltage_sampling_frequency || exit 1
-echo 15000000 > $P/in_voltage_rf_bandwidth
-echo 136250000 > $P/out_altvoltage0_RX_LO_frequency || exit 1
+echo 20000000 > $P/in_voltage_sampling_frequency || exit 1
+echo 18000000 > $P/in_voltage_rf_bandwidth
+echo 137500000 > $P/out_altvoltage0_RX_LO_frequency || exit 1
 echo 1 > $P/out_altvoltage1_TX_LO_powerdown
 echo manual > $P/in_voltage0_gain_control_mode
 echo $GAIN > $P/in_voltage0_hardwaregain
