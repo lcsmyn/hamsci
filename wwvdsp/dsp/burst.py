@@ -86,7 +86,7 @@ it, burst times carry the filter's delay:
 
 Two details are kept because they matter whatever the filter. Data and
 replica are both tapered to zero at the channel's Nyquist frequency (raised
-cosine from 0.8 of it), so the flat replica has no edge where the real
+cosine from 0.8 of it, ``_delayfit.edge_taper``), so the flat replica has no edge where the real
 channel has its stop band; without the taper the error varied by 5 to
 26 ns from burst to burst in simulation. And after the channel is turned
 down by the carrier frequency, bins that wrapped past Nyquist are given the
@@ -100,11 +100,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
 
-_ACQUIRE, _TRACK = "acquire", "track"
+from ._delayfit import edge_taper, fit_delay
 
-_TAPER_FROM = 0.8
-"""Data and replica taper to zero at the channel's Nyquist frequency from
-this fraction of it (see the module notes)."""
+_ACQUIRE, _TRACK = "acquire", "track"
 
 
 @dataclass(frozen=True)
@@ -341,8 +339,7 @@ class BurstTimer:
             chips_s[wrapped] = burst_spectrum(fp[wrapped], self.chips, self.chip_rate)
             dip_s[wrapped] = burst_spectrum(fp[wrapped], self.chips - 1.0, self.chip_rate)
         g = fs * np.exp(-2j * np.pi * fp * self._pre / fs)
-        u = np.clip((np.abs(fch) / (fs / 2) - _TAPER_FROM) / (1 - _TAPER_FROM), 0.0, 1.0)
-        taper = 0.5 + 0.5 * np.cos(np.pi * u)
+        taper = edge_taper(fch, fs)
         return chips_s * g * taper, dip_s * g * taper, taper, 2 * np.pi * fp / fs
 
     def _search(self, lo: int, hi: int):
@@ -369,51 +366,15 @@ class BurstTimer:
 
         # Fine delay and frequency on the full replica, by Newton steps on
         # |C|^2, C the correlation of the segment (turned by -nu) with the
-        # replica delayed by d.
-        x = seg[k:k + mr]
-        m = np.arange(mr) - mr / 2
-        fc = np.conj(full_spec) * taper / mr
-        d, nu = 0.0, 0.0
-        for _ in range(30):
-            y = x * np.exp(-2j * np.pi * nu * m)
-            y0, y1, y2 = np.fft.fft(y), np.fft.fft(-2j * np.pi * m * y), np.fft.fft(-((2 * np.pi * m) ** 2) * y)
-            e = fc * np.exp(1j * w * d)
-            c, cd, cdd = np.sum(y0 * e), np.sum(1j * w * y0 * e), np.sum(-(w**2) * y0 * e)
-            cn, cnn, cdn = np.sum(y1 * e), np.sum(y2 * e), np.sum(1j * w * y1 * e)
-            grad = 2 * np.real(np.conj(c) * np.array([cd, cn]))
-            hess = 2 * np.real(np.array([
-                [np.conj(cd) * cd + np.conj(c) * cdd, np.conj(cd) * cn + np.conj(c) * cdn],
-                [np.conj(cn) * cd + np.conj(c) * cdn, np.conj(cn) * cn + np.conj(c) * cnn]]))
-            if not (np.linalg.eigvalsh(hess) < 0).all():
-                break
-            step = -np.linalg.solve(hess, grad)
-            step = np.clip(step, [-1.0, -1.0 / mr], [1.0, 1.0 / mr])
-            d, nu = d + float(step[0]), nu + float(step[1])
-            if abs(step[0]) < 1e-9 and abs(step[1]) < 1e-12:
-                break
-        # Amplitude and noise, in the frequency domain with the data tapered
-        # like the replica; the noise is scaled back to white noise.
-        ys = np.fft.fft(x * np.exp(-2j * np.pi * nu * m)) * taper
-        rs = full_spec * np.exp(-1j * w * d)
-        amp = np.vdot(rs, ys) / np.vdot(rs, rs).real
-        resid = ys - amp * rs
-        noise_var = float(np.sum(np.abs(resid) ** 2) / mr**2 / np.mean(taper**2))
+        # replica delayed by d; amplitude, noise from the residual, the
+        # bound and the reference point from the linearised fit. Shared
+        # with ``TickTimer`` (``_delayfit.fit_delay``).
+        fit = fit_delay(seg[k:k + mr], full_r, full_spec, taper, w)
+        d, nu, amp, noise_var = fit.delay, fit.freq, fit.amplitude, fit.noise_var
         snr_db = 10 * np.log10(abs(amp) ** 2 * self._burst_n / noise_var) if noise_var > 0 else np.inf
         if snr_db < self.min_snr_db:
             return None
-
-        # Bound and reference point from the linearised fit: parameters delay,
-        # frequency, and the complex amplitude (two columns).
-        dr = np.fft.ifft(1j * w * full_spec)            # derivative of the replica
-        cols = [-dr, 2j * np.pi * m * full_r, full_r, 1j * full_r]
-        gram = np.array([[np.real(np.vdot(a_, b_)) for b_ in cols] for a_ in cols])
-        inv = np.linalg.inv(gram)
-        sigma = float(np.sqrt(noise_var / (2 * abs(amp) ** 2) * inv[0, 0]))
-        # A stretch about segment coordinate m = 0 perturbs the replica by
-        # -eps m r'; the fitted delay moves by eps * k1, and a pure delay of
-        # one sample (-r') by one sample, so a stretch about m = k1 leaves
-        # the delay unbiased.
-        k1 = float((inv @ np.array([np.real(np.vdot(c_, -m * dr)) for c_ in cols]))[0])
+        sigma, k1 = fit.sigma, fit.stretch_ref
 
         chip0 = lo + k + d + self._pre                  # chip 0 at the filter input, fitted
         offset = mr / 2 + k1 - self._pre

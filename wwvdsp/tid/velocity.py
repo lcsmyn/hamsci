@@ -61,6 +61,10 @@ Points to watch (report, Section 5.2):
 - ``sigma_v`` is from the residuals, with the degrees of freedom of a
   band-limited signal (about 2 x duration x bandwidth), so it is
   approximate.
+- ``explained`` says how much of the Doppler the fitted drift accounts
+  for, over all the samples fitted. It is a mark of the fit as a whole: a
+  TID that fills a part of the record and noise the rest gives a middling
+  value, the fit being weighted by amplitude.
 """
 
 from __future__ import annotations
@@ -93,6 +97,16 @@ class TIDVelocity:
     """g(t), rad/m (east, north), (n, 2)."""
     dphidt: np.ndarray
     """Band-passed d(phi)/dt, rad/s, (n,)."""
+    explained: float
+    """How well the fit is: the fraction of the mean square of ``dphidt``
+    that ``-symmetry * v . gradient`` accounts for, 1 minus the residual's
+    sum of squares over that of ``dphidt``. 1 when one pattern drifting at
+    ``v`` explains every sample; between 0 and 1 always. Low when what is
+    in the band is not one drifting pattern, and also when the gradient is
+    noisy (noise in ``gradient`` lowers it even if ``v`` is right). For
+    unrelated ``gradient`` and ``dphidt`` it is not 0 but about the number
+    of fitted components (2, or 1 if ``planar``) over the number of
+    independent values, about 2 x duration x bandwidth."""
 
     @property
     def speed(self) -> float:
@@ -219,4 +233,6 @@ def tid_velocity(
     else:
         v = sol
         sigma_v = np.sqrt(np.diag(cov))
-    return TIDVelocity(v, sigma_v, bool(planar), axis, ratio, ts, g, dphidt)
+    total = float(dphidt @ dphidt)
+    explained = 1.0 - float(resid @ resid) / total if total > 0 else 0.0
+    return TIDVelocity(v, sigma_v, bool(planar), axis, ratio, ts, g, dphidt, explained)

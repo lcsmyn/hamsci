@@ -94,6 +94,60 @@ def burst_envelope(chips: np.ndarray, chip_rate: float, first_s: float, period_s
     return env
 
 
+def pilot_pair(amplitude: float, reference_hz: float, *, offset_hz: float = 10e6 / 2048, origin_s: float = 0.0,
+               chain_delay_s: float = 0.0, phase: float = 0.0) -> list[Component]:
+    """The two pilots of one band: a tone of ``offset_hz``, at zero phase
+    at true time ``origin_s``, mixed with the band's reference at
+    ``reference_hz`` (phase ``phase``), then delayed by ``chain_delay_s``
+    in the receive chain. Lower sideband first; each has amplitude
+    ``amplitude``.
+
+    The mixer's output is ``cos(2 pi offset (t - origin)) exp(j (2 pi ref t
+    + phase))``: sidebands at ``ref -+ offset`` with phases ``phase +- 2 pi
+    offset origin``. The chain delay turns a tone at ``f`` by ``-2 pi f
+    chain_delay_s``."""
+    out = []
+    for side in (-1, 1):
+        f = reference_hz + side * offset_hz
+        out.append(Component(amplitude, f, phase - side * 2 * np.pi * offset_hz * origin_s
+                             - 2 * np.pi * f * chain_delay_s))
+    return out
+
+
+def tick_envelope(first_s: float, *, tone_hz: float = 1000.0, tick_s: float = 0.005, period_s: float = 1.0,
+                  depth: float = 1.0, polarity: int = 1, first_second: int = 1,
+                  absent: Sequence[int] = (29, 59), marker_s: float | None = 0.8):
+    """Envelope of a carrier amplitude-modulated by WWV's second ticks:
+    ``1 + depth * sin(2 pi tone_hz u)`` for the first ``tick_s`` of every
+    second, ``u`` counted from the tick's start, and 1 elsewhere.
+
+    first_s:      transmit time of one tick's start.
+    polarity:     +1 if the tick starts by raising the carrier, -1 if by
+                  lowering it.
+    first_second: second of the minute of the tick at ``first_s``.
+    absent:       seconds of the minute with no tick.
+    marker_s:     length of the tone that replaces the tick at second 0
+                  (the minute marker); None for an ordinary tick there.
+
+    Sampled as it is, not band-limited: the tick starts and ends at a zero
+    crossing, so its spectrum falls as 1/f^2 and little aliases.
+    """
+    absent = np.asarray(sorted(absent), dtype=np.int64)
+
+    def env(t):
+        t = np.asarray(t, dtype=np.float64)
+        k = np.floor((t - first_s) / period_s)
+        u = t - first_s - k * period_s
+        second = np.mod(k.astype(np.int64) + first_second, 60)
+        length = np.full(t.shape, tick_s)
+        if marker_s is not None:
+            length = np.where(second == 0, marker_s, length)
+        on = (u < length) & ~np.isin(second, absent)
+        return 1.0 + np.where(on, depth * polarity * np.sin(2 * np.pi * tone_hz * u), 0.0)
+
+    return env
+
+
 def keying_envelope(on_off: Sequence[tuple[float, float]], rise_s: float = 0.005):
     """Envelope of a keyed carrier: 1 inside the (start, stop) key-down
     intervals, 0 elsewhere, with raised-cosine edges of ``rise_s``. Outside

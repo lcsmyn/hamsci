@@ -17,6 +17,10 @@ number of cycles. These helpers keep track of that:
 ``pieces``         the runs of rows in which every station has a phase and
                    stays in one segment.
 
+``band_passed``     each such run averaged, band-passed (zero phase) in
+                   one period band and trimmed: the processing the report
+                   gives for the velocity, as a helper, for ``band_lag``.
+
 ``tid_velocity(..., segments=...)`` uses ``pieces`` to filter each run on
 its own and fit one velocity to all of them.
 """
@@ -26,6 +30,7 @@ from __future__ import annotations
 from typing import Sequence
 
 import numpy as np
+from scipy import signal
 
 from ..dsp import kalman as K
 from ..dsp.phasors import Phasors
@@ -109,3 +114,51 @@ def pieces(phases: np.ndarray, segments: np.ndarray | None = None) -> list[slice
     if start is not None:
         out.append(slice(start, phases.shape[0]))
     return out
+
+
+def band_passed(phases: np.ndarray, dt_s: float, band_s: tuple[float, float] = (600.0, 5400.0), *,
+                segments: np.ndarray | None = None, resample_s: float = 10.0, trim_s: float | None = None,
+                order: int = 4) -> tuple[float, list[tuple[np.ndarray, np.ndarray]]]:
+    """Each continuous piece of ``phases`` averaged to ``resample_s``,
+    band-passed and trimmed, as ``tid_velocity`` does it.
+
+    phases:     (n_samples, n_series), NaN where missing.
+    dt_s:       sample spacing.
+    band_s:     shortest and longest period kept, s.
+    segments:   as from ``align``; the record is also cut where any changes.
+    resample_s: averaging time before filtering.
+    trim_s:     dropped at each end after filtering, where the filter has
+                not settled; default the longest period.
+    order:      Butterworth order of each band edge (``sosfiltfilt``, so
+                zero phase: the same filter on every series adds no lag
+                between them).
+
+    Returns the spacing of the result, s, and per piece its times (s from
+    the first row of ``phases``) and filtered values, (n, n_series).
+    Pieces shorter than three longest periods are left out.
+    """
+    phases = np.asarray(phases, dtype=np.float64)
+    if phases.ndim != 2:
+        raise ValueError("phases must be (n_samples, n_series)")
+    lo, hi = band_s
+    if not 0 < lo < hi or not dt_s > 0 or not resample_s >= dt_s:
+        raise ValueError("bad band or sample spacing")
+    m = max(1, int(round(resample_s / dt_s)))
+    step = m * dt_s
+    if not lo > 2 * step:
+        raise ValueError("the band's short end does not fit the resampling interval")
+    sos = signal.butter(order, [1 / hi, 1 / lo], btype="bandpass", fs=1 / step, output="sos")
+    trim = int(np.ceil((hi if trim_s is None else trim_s) / step))
+    min_n = max(2 * trim + 10, 3 * hi / step)
+    out = []
+    for piece in pieces(phases, segments):
+        x = phases[piece]
+        n = x.shape[0] // m
+        if n < min_n:
+            continue
+        t = (piece.start + np.arange(n * m)) * dt_s
+        x = x[:n * m].reshape(n, m, -1).mean(axis=1)
+        ts = t.reshape(n, m).mean(axis=1)
+        keep = slice(trim, n - trim)
+        out.append((ts[keep], signal.sosfiltfilt(sos, x, axis=0)[keep]))
+    return step, out

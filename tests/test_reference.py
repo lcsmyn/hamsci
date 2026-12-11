@@ -56,6 +56,11 @@ def test_join_columns():
         Phasors.join_columns([a, b.blocks(slice(1, None))])
     with pytest.raises(ValueError):
         Phasors.join_columns([a, b.replace(epoch_s=1.0)])
+    # Channels at different sample rates: the same window gives variance
+    # factors that differ in the last digit (Hann, 48000 and 9600 samples).
+    assert Phasors.join_columns([a, b.replace(variance_factor=a.variance_factor * (1 + 2e-16))]).n_tones == 3
+    with pytest.raises(ValueError):
+        Phasors.join_columns([a, b.replace(variance_factor=a.variance_factor * 1.01)])
     with pytest.raises(ValueError):
         a.replace(center_hz=None).rf_hz
 

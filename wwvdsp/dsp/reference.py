@@ -310,7 +310,11 @@ class ClockSteer:
     integrator's capture range (about +-0.5 Hz at 1 s blocks).
 
     window_s:   each beacon's frequency is the slope of its full phase over
-                its usable blocks in the last ``window_s`` seconds.
+                its usable blocks in the last ``window_s`` seconds: the
+                newest block and those a whole number k of blocks before
+                it with ``k * block_seconds < window_s`` (4 blocks for a
+                4 s window and 1 s blocks). Counting whole blocks keeps
+                the choice clear of rounding in the block times.
     min_cn0:    beacon blocks below this C/N0 are not used.
     max_hold_s: a beacon with too few recent blocks (an identification
                 gap) keeps its last frequency for this long.
@@ -362,11 +366,11 @@ class ClockSteer:
         full = self._unwrap(np.angle(beacons.phasor), beacons.steer_phase, ok)
         t = beacons.time_s
         self._now = t[-1]
+        block_s = beacons.block_seconds
         for j in cols:
-            keep = self._t[j] > self._now - self.window_s
-            tj = np.concatenate([self._t[j][keep], t[ok[:, j]]])
-            pj = np.concatenate([self._phase[j][keep], full[ok[:, j], j]])
-            recent = tj > self._now - self.window_s
+            tj = np.concatenate([self._t[j], t[ok[:, j]]])
+            pj = np.concatenate([self._phase[j], full[ok[:, j], j]])
+            recent = np.rint((self._now - tj) / block_s) * block_s < self.window_s
             self._t[j], self._phase[j] = tj[recent], pj[recent]
             if self._t[j].size >= 2:
                 slope = np.polyfit(self._t[j] - self._t[j][-1], self._phase[j] - self._phase[j][-1], 1)[0]

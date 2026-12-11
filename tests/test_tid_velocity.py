@@ -99,6 +99,33 @@ def test_the_band_selects_one_tid():
     assert fast.v == pytest.approx(vb, abs=3.0)
 
 
+def test_explained_marks_how_well_one_drift_fits():
+    # One pattern drifting at V: the fitted drift accounts for the Doppler.
+    v = np.array([80.0, -60.0])
+    waves = [(300.0, plane(0, 200e3), 0.3), (200.0, plane(90, 150e3), 1.1)]
+    one = tid_velocity(simulate(ARRAY_15KM, v, waves), ARRAY_15KM, DT)
+    assert one.explained > 0.99
+    resid = one.dphidt + 2.0 * one.gradient @ one.v
+    assert one.explained == pytest.approx(1 - resid @ resid / (one.dphidt @ one.dphidt))
+    k = plane(30, 200e3)
+    wave = tid_velocity(simulate(ARRAY_15KM, 111.1 * k / np.hypot(*k), [(360.0, k, 0.0)]), ARRAY_15KM, DT)
+    assert wave.planar and wave.explained > 0.99
+
+    # Two patterns with different velocities in one band: no single V fits.
+    pa = simulate(ARRAY_15KM, [100.0, 0.0], [(300.0, plane(80, 210e3), 0.0), (200.0, plane(140, 210e3), 1.0)])
+    pb = simulate(ARRAY_15KM, [0.0, -40.0], [(300.0, plane(170, 100e3), 0.5), (200.0, plane(120, 90e3), 0.2)])
+    two = tid_velocity(pa + pb, ARRAY_15KM, DT)
+    assert 0.5 < two.explained < 0.9
+
+    # Nothing drifting: each station wanders on its own. Not 0, but about
+    # the two fitted components over the independent values in the record
+    # (2 x 3 h x 1.48 mHz = 32).
+    n = int(HOURS * 3600 / DT)
+    nothing = [tid_velocity(np.cumsum(np.random.default_rng(seed).standard_normal((n, 3)), axis=0),
+                            ARRAY_15KM, DT).explained for seed in range(10)]
+    assert all(0 <= e < 0.35 for e in nothing) and np.mean(nothing) < 0.15
+
+
 def test_the_band_pass_can_be_switched_off():
     # Off, constant offsets (here a different number of cycles at each
     # station) are still removed, and a single drifting pattern still gives

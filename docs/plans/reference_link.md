@@ -684,7 +684,8 @@ near the band noise (issue 4).
   full, never reduced modulo a cycle, because the line's weights are not
   whole numbers.
 - `Phasors.join_columns(parts)` puts the WWV and beacon tones of one station
-  side by side; they share the sample counter, so block times agree exactly.
+  side by side; they come from one sample clock, and the receiver aligns
+  their blocks, so block times agree exactly.
 - `SubtractReference` (new, `wwvdsp/dsp/reference.py`): per beacon, forms
   $z_k \bar{z}_0$ after interpolating the base's beacon phasors onto the
   offsite block times. The transmitter's clock and chain are slow, so linear

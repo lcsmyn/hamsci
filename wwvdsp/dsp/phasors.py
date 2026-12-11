@@ -160,7 +160,8 @@ class Phasors:
         """Put the tones of several streams side by side.
 
         The streams must come from one sample clock (the channels of one
-        board), so that their blocks coincide. Per-tone ``info`` entries
+        board), so that their blocks coincide; their sample rates may
+        differ. Per-tone ``info`` entries
         (shape (n_blocks, n_tones, ...)) are joined; one missing from some
         parts is filled with NaN there, except ``STEER_PHASE``, which is
         filled with zeros. Other entries may appear in only one part.
@@ -171,7 +172,8 @@ class Phasors:
         first = parts[0]
         for p in parts[1:]:
             if (p.n_blocks != first.n_blocks or p.block_seconds != first.block_seconds
-                    or p.variance_factor != first.variance_factor or p.epoch_s != first.epoch_s
+                    or not np.isclose(p.variance_factor, first.variance_factor, rtol=1e-9, atol=0)
+                    or p.epoch_s != first.epoch_s
                     or not np.allclose(p.time_s, first.time_s, rtol=0, atol=atol_s)):
                 raise ValueError("streams do not share blocks; join channels of one board only")
         if any((p.center_hz is None) != (first.center_hz is None) for p in parts):

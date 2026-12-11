@@ -7,7 +7,7 @@ identification. The carrier keeps its phase through both: the
 transmitter's synthesizer runs on, and the XOR rests at "no inversion".
 
 ``CarrierTracker`` turns samples of one beacon channel into ``Phasors``, one
-block per ``block_seconds`` on the same sample counter as the WWV channels,
+block per ``block_seconds`` on the same sample clock as the WWV channels,
 so that the outputs can be joined with ``Phasors.join_columns``. It finds
 the carrier by an FFT search, then tracks it with a phase-locked loop whose
 steering is carried in ``info[STEER_PHASE]``: steering plus residual is the

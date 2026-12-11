@@ -9,7 +9,7 @@ from wwvdsp.dsp.burst import BurstTimer
 from wwvdsp.dsp.carrier import CarrierTracker
 from wwvdsp.dsp.code import mls
 from wwvdsp.dsp.phasors import STEER_PHASE
-from wwvdsp.dsp.receiver import SteeredReceiver
+from wwvdsp.dsp.receiver import SteeredReceiver, block_starts
 from wwvdsp.dsp.reference import ClockSteer, LineReference
 from wwvdsp.sim.samples import Component, bandlimited_burst_envelope, channel_samples
 
@@ -119,6 +119,29 @@ def test_clock_steer_holds_through_a_gap():
     assert not cs.ready
 
 
+def test_clock_steer_window_does_not_depend_on_rounding():
+    # 1 s blocks and a 4 s window: the block 4 s back is exactly on the
+    # window's edge. The same blocks with their times moved by a fraction
+    # of a sample must give the same frequencies, from 4 blocks each time.
+    n = 40
+    rng = np.random.default_rng(3)
+    phase = 2 * np.pi * np.cumsum(rng.normal(-11.0, 0.05, (n, 2)), axis=0)
+    base = (np.arange(n) + 0.5) * 1.0 - 0.5 / 50000
+    out = []
+    for shift in (0.0, 58 / 50000, 1e-3, 0.1, 1 / 3, 1234.5678):
+        ph = Phasors(base + shift, np.ones((n, 2), dtype=complex), np.full((n, 2), 1e-7), 1.0, np.zeros(2), 1.0,
+                     info={STEER_PHASE: phase}, center_hz=F_BEACON)
+        cs = ClockSteer(window_s=4.0)
+        dev = []
+        for i in range(n):
+            cs.update(ph.blocks(slice(i, i + 1)))
+            assert cs._t[0].size == min(i + 1, 4)
+            dev.append(cs.beacon_deviation_hz() if cs.ready else np.full(2, np.nan))
+        out.append(np.array(dev))
+    for d in out[1:]:
+        assert np.allclose(d, out[0], rtol=0, atol=1e-6, equal_nan=True)
+
+
 # -- the front end, end to end --------------------------------------------------
 
 
@@ -215,6 +238,41 @@ def test_burst_timers_blank_the_next_burst(station):
             assert b.ref_sample / FS == pytest.approx(tau, abs=5 * b.sigma_s(FS))
 
 
+def test_burst_times_count_the_dropped_samples():
+    # The WWV channels start 3 samples after the beacons, so the receiver
+    # drops the first 3 beacon samples. The burst times must still be
+    # positions in the beacon samples as given: 3 more than from a receiver
+    # that is handed the beacons already cut.
+    rng = np.random.default_rng(6)
+    beta = lambda tau: 1e-6 * tau
+    tones, beacons, _ = _station(70, beta, None, rng)
+    tones = [x[3:] for x in tones]
+
+    def receiver(**starts):
+        return SteeredReceiver(
+            [CoherentIntegrator(FS, [OFF_W], T, center_hz=f - OFF_W, steerable=True) for f in F_WWV],
+            [CarrierTracker(FS, OFF_B, T, center_hz=f - OFF_B, search_hz=25.0) for f in F_BEACON],
+            bursts=[BurstTimer(FS, c, carrier_hz=OFF_B) for c in SEQUENCES], **starts)
+
+    cut = receiver()
+    a = cut.process(tones, [x[3:] for x in beacons])
+    rx = receiver(tone_start_s=[3 / FS] * 5, beacon_start_s=[0.0] * 2)
+    assert rx.tone_skip == [0] * 5 and rx.beacon_skip == [3, 3]
+    b = rx.process(tones, beacons)
+    assert np.array_equal(a.valid, b.valid)
+    assert np.allclose(b.time_s, a.time_s + 3 / FS, rtol=0, atol=1e-12)
+    for got, ref in zip(rx.pop_bursts(), cut.pop_bursts()):
+        assert len(got) == len(ref) == 1
+        assert got[0].ref_sample == pytest.approx(ref[0].ref_sample + 3, abs=1e-9)
+        # Against the truth: the burst at 40 s on the receiver's counter
+        # (t = tau - beta(tau)), which starts at the beacons' first sample.
+        t = 40.0 + got[0].ref_offset_s
+        tau = t
+        for _ in range(3):
+            tau = t + beta(tau)
+        assert got[0].ref_sample / FS == pytest.approx(tau, abs=5 * got[0].sigma_s(FS))
+
+
 def test_steered_receiver_streams():
     rng = np.random.default_rng(4)
     beta = lambda tau: 1e-6 * tau
@@ -237,8 +295,234 @@ def test_steered_receiver_arguments():
         SteeredReceiver([CoherentIntegrator(FS, [OFF_W], T, center_hz=5e6)], [code])
     with pytest.raises(ValueError):
         SteeredReceiver([good], [CarrierTracker(FS, OFF_B, T)])
-    with pytest.raises(ValueError):
-        SteeredReceiver([CoherentIntegrator(2 * FS, [OFF_W], T, center_hz=5e6, steerable=True)], [code])
+    with pytest.raises(ValueError):   # another block duration
+        SteeredReceiver([CoherentIntegrator(FS, [OFF_W], 2 * T, center_hz=5e6, steerable=True)], [code])
+    with pytest.raises(ValueError):   # another epoch
+        SteeredReceiver([CoherentIntegrator(FS, [OFF_W], T, center_hz=5e6, steerable=True, epoch_s=1.0)], [code])
+    with pytest.raises(ValueError):   # one start time for two channels
+        SteeredReceiver([good, good], [code], tone_start_s=[0.0])
     rx = SteeredReceiver([good], [code])
     with pytest.raises(ValueError):
-        rx.process([np.zeros(10)], [np.zeros(11)])
+        rx.process([np.zeros(10)], [])
+    # Unequal amounts wait for the rest, but not two blocks' worth.
+    assert rx.process([np.zeros(10)], [np.zeros(11)]).n_blocks == 0
+    with pytest.raises(ValueError):
+        rx.process([np.zeros(2 * N)], [np.zeros(0)])
+
+
+# -- times left out by hand -------------------------------------------------------
+
+
+def _station_with_a_jump(seconds, beta, rng, jump_hz=30.0, start_s=30.0, wwv_cn0=45.0, beacon_cn0=72.0):
+    """As ``_station`` without bursts, but both beacons run ``jump_hz`` high
+    for one second from ``start_s``: a whole number of cycles, so the
+    carriers come back with the phase they would have had."""
+    n = int(seconds * FS)
+    wwv_phase = [(lambda t, k=k: 0.5 * np.sin(2 * np.pi * t / (30 + 7 * k) + k)) for k in range(5)]
+    tones = [channel_samples(FS, n, f - OFF_W, [Component(1.0, f, wwv_phase[k])], beta=beta,
+                             noise_density=10 ** (-wwv_cn0 / 10), rng=rng) for k, f in enumerate(F_WWV)]
+    jump = [(lambda t, j=j: 0.7 * j + 2 * np.pi * jump_hz * np.clip(t - start_s, 0.0, 1.0)) for j in range(2)]
+    beacons = [channel_samples(FS, n, f - OFF_B, [Component(1.0, f, jump[j])], beta=beta,
+                               noise_density=10 ** (-beacon_cn0 / 10), rng=rng) for j, f in enumerate(F_BEACON)]
+    return tones, beacons, wwv_phase
+
+
+@pytest.mark.parametrize("margin", [0.0, 0.5])
+def test_skip_times_keeps_a_beacon_jump_out(margin):
+    # The beacons jump from 30.0 to 31.0 s, which is the last 70 % of block
+    # 29 and the first 27 % of block 30.
+    rng = np.random.default_rng(3)
+    beta = lambda tau: 1e-6 * tau
+    tones, beacons, wwv_phase = _station_with_a_jump(45, beta, rng)
+    rx = _receiver(25.0)
+    rx.skip_times([(30.0, 31.0)], margin_s=margin)
+    out = Phasors.concatenate([rx.process(tones, beacons), rx.flush()])
+    kept = out.info["kept"][:, 5:]
+    untouched = np.ones(out.n_blocks, bool)
+    if margin == 0.0:
+        # Both blocks keep enough: they stay valid, measured from the rest.
+        untouched[[29, 30]] = False
+        assert np.allclose(kept[29], (240000 - 29 * N) / N) and np.allclose(kept[30], (31 * N - 248000) / N)
+        lost = []
+    else:
+        # 29.5 to 31.5 s: block 28 loses its end, 29 everything, 30 all but 24 %.
+        untouched[[28, 29, 30]] = False
+        assert np.allclose(kept[28], (236000 - 28 * N) / N) and (kept[29] == 0).all()
+        assert np.allclose(kept[30], (31 * N - 252000) / N)
+        lost = [29, 30]
+    assert (kept[untouched] == 1).all()
+    expect = np.arange(out.n_blocks) >= 4
+    expect[lost] = False
+    assert (out.valid[4:, 5:] == expect[4:, None]).all()
+    # The WWV channels are not blanked, and the steering holds through.
+    assert out.valid[4:, :5].all()
+    cor = run(LineReference([5, 6]), out)
+    ok = cor.valid[:, :5].all(axis=1)
+    assert np.array_equal(ok[4:], expect[4:])
+    tau_b = (np.flatnonzero(ok)[:, None] * N + np.arange(N)) / FS
+    for k in range(5):
+        truth = np.angle(np.mean(np.exp(1j * wwv_phase[k](tau_b - beta(tau_b))), axis=1))
+        d = np.unwrap(np.angle(cor.phasor[ok, k]) - truth)
+        d -= d.mean()
+        assert d.std() == pytest.approx(np.median(cor.sigma_phase[ok, k]), rel=0.3)
+
+
+def test_skip_times_are_on_the_shared_timescale():
+    # The WWV channels start 3 samples after the beacons, so the receiver
+    # drops the first 3 beacon samples: sample k that a tracker counts is
+    # (3 + k) / FS after the epoch.
+    epoch = 1_800_000_000.0
+    rng = np.random.default_rng(8)
+    tones, beacons, _ = _station(15, lambda tau: 1e-6 * tau, None, rng)
+    tones = [x[3:] for x in tones]
+    rx = SteeredReceiver(
+        [CoherentIntegrator(FS, [OFF_W], T, center_hz=f - OFF_W, steerable=True, epoch_s=epoch) for f in F_WWV],
+        [CarrierTracker(FS, OFF_B, T, center_hz=f - OFF_B, search_hz=25.0, epoch_s=epoch) for f in F_BEACON],
+        tone_start_s=[3 / FS] * 5, beacon_start_s=[0.0] * 2)
+    rx.skip_times([(10.0, 11.0)])                       # not on the shared timescale: long past
+    rx.skip_times([(epoch + 10.0, epoch + 11.0), (epoch - 5.0, epoch - 1.0), (epoch - 1.0, epoch + 0.5)])
+    rx.skip_times([])
+    blanked = np.zeros(15 * N, bool)
+    blanked[80000 - 3:88000 - 3] = True
+    blanked[:4000 - 3] = True
+
+    def kept(out):
+        assert out.n_blocks == 14
+        assert np.allclose(out.abs_time_s[0], epoch + 3 / FS + 0.5 * (N - 1) / FS, rtol=0, atol=1e-6)
+        return out.info["kept"][:, 5:]
+
+    expect = 1 - blanked[:14 * N].reshape(14, N).mean(axis=1)
+    first = kept(Phasors.concatenate([rx.process(tones, beacons), rx.flush()]))
+    assert np.allclose(first, expect[:, None], rtol=0, atol=1e-12)
+    assert (expect < 1).sum() == 3
+    # The spans are still there after the flush.
+    again = kept(rx.process(tones, beacons))
+    assert np.array_equal(first, again)
+
+
+def test_skip_times_arguments():
+    good = CoherentIntegrator(FS, [OFF_W], T, center_hz=5e6, steerable=True)
+    tracker = CarrierTracker(FS, OFF_B, T, center_hz=10.125e6)
+    rx = SteeredReceiver([good], [tracker])
+    with pytest.raises(ValueError):
+        rx.skip_times([(3.0, 3.0)])
+    with pytest.raises(ValueError):
+        rx.skip_times([(3.0, np.inf)])
+    with pytest.raises(ValueError):
+        rx.skip_times([(3.0, 4.0)], margin_s=-0.1)
+
+    class NoBlank:
+        """A beacon channel that cannot blank."""
+        sample_rate, block_len, block_seconds = tracker.sample_rate, tracker.block_len, tracker.block_seconds
+        epoch_s, center_hz = tracker.epoch_s, tracker.center_hz
+
+    with pytest.raises(ValueError):
+        SteeredReceiver([good], [NoBlank()]).skip_times([(3.0, 4.0)])
+
+
+# -- channels at different sample rates -------------------------------------------
+
+
+def test_block_starts():
+    # Same rate, same start: nothing to drop.
+    assert block_starts([0.0, 0.0], [8000.0, 8000.0], [8192, 8192]) == ([0, 0], 0.0)
+    # 9.6 kSPS made from 48 kSPS by averaging 5: its sample 0 is centred on
+    # sample 2 of the fast channel, and the block centres already coincide.
+    skip, miss = block_starts([2 / 48000, 0.0], [9600.0, 48000.0], [9600, 48000])
+    assert skip == [0, 0] and miss < 1e-12
+    # Station A: 16 kSPS sample 0 is at 48 kSPS sample 38 (a 77-tap filter).
+    # The fast channel drops 37, with 1 s blocks and with 1.024 s blocks.
+    skip, miss = block_starts([38 / 48000, 0.0], [16000.0, 48000.0], [16000, 48000])
+    assert skip == [0, 37] and miss < 1e-12
+    skip, miss = block_starts([38 / 48000, 0.0], [16000.0, 48000.0], [16384, 49152])
+    assert skip == [0, 37] and miss < 1e-12
+    # Station B: 10 kSPS sample 0 is at 50 kSPS sample 60. The fast channel
+    # starts 58 samples late; one that starts late already drops less.
+    skip, miss = block_starts([60 / 50000, 0.0], [10000.0, 50000.0], [10000, 50000])
+    assert skip == [0, 58] and miss < 1e-12
+    skip, miss = block_starts([60 / 50000, 0.0, 30 / 50000], [10000.0, 50000.0, 50000.0], [10000, 50000, 50000])
+    assert skip == [0, 58, 28] and miss < 1e-12
+    # The slow channel's centre is 12 fast samples early: it drops 3 of its
+    # own (15 fast samples), and the fast channel the other 3.
+    skip, miss = block_starts([0.0, 10 / 50000], [10000.0, 50000.0], [10000, 50000])
+    assert skip == [3, 3] and miss < 1e-12
+    # Divide by 6 with equal starts: the centres stay half a fast sample apart.
+    with pytest.raises(ValueError, match="10.417 us"):
+        block_starts([0.0, 0.0], [8000.0, 48000.0], [8000, 48000])
+    skip, miss = block_starts([0.0, 0.0], [8000.0, 48000.0], [8000, 48000], atol_s=20e-6)
+    assert skip[0] == 1 and skip[1] in (3, 4) and miss == pytest.approx(0.5 / 48000)
+    with pytest.raises(ValueError):
+        block_starts([0.0], [8000.0, 48000.0], [8000, 48000])
+
+
+@pytest.mark.parametrize("fs_beacon, r, lead", [(48000.0, 3, 37), (48000.0, 5, 0), (50000.0, 5, 58)])
+def test_steered_receiver_with_wwv_at_a_lower_rate_than_the_beacons(fs_beacon, r, lead):
+    # The WWV channels at a third or a fifth of the beacons' rate must give
+    # what they give at the beacons' rate. They carry no noise here, so the
+    # two runs can be compared closely; the beacons, and so the steering, are
+    # the same samples in both. The slow channels are the fast ones averaged
+    # in groups of ``r`` from sample ``lead``: slow sample 0 is centred on
+    # fast sample ``lead + (r - 1) / 2``. r = 3 with lead = 37 is station A's
+    # layout (48 and 16 kSPS, the WWV filter 38 fast samples late); r = 5 with
+    # lead = 58 is station B's (50 and 10 kSPS, 60 fast samples late). In
+    # both the receiver has to drop the first ``lead`` samples of the beacons.
+    rng = np.random.default_rng(7)
+    seconds, block_s, mid = 30, 1.0, (r - 1) // 2
+    fs_wwv = fs_beacon / r
+    n = int(seconds * fs_beacon) + lead
+    # The Pluto 2 ppm slow, the upconverter 1.25 kHz off with a wandering phase.
+    beta = lambda tau: -2e-6 * tau
+    alpha = lambda tau: 2 * np.pi * 1250.0 * tau + 3.0 * np.sin(2 * np.pi * tau / 20)
+    f_wwv = F_WWV[:3]
+    wwv_phase = [(lambda t, k=k: 0.5 * np.sin(2 * np.pi * t / (30 + 7 * k) + k)) for k in range(3)]
+    fast = [channel_samples(fs_beacon, n, f - OFF_W, [Component(1.0, f, wwv_phase[k])], beta=beta, alpha=alpha)
+            for k, f in enumerate(f_wwv)]
+    slow = [x[lead:].reshape(-1, r).mean(axis=1) for x in fast]
+    beacons = [channel_samples(fs_beacon, n, f - OFF_B, [Component(1.0, f, 0.7 * j)], beta=beta, alpha=alpha,
+                               noise_density=10 ** -7.2, rng=rng) for j, f in enumerate(F_BEACON)]
+
+    def receiver(fs, **starts):
+        return SteeredReceiver(
+            [CoherentIntegrator(fs, [OFF_W], block_s, center_hz=f - OFF_W, steerable=True) for f in f_wwv],
+            [CarrierTracker(fs_beacon, OFF_B, block_s, center_hz=f - OFF_B, search_hz=1400.0) for f in F_BEACON],
+            **starts)
+
+    # Equal rates, every channel from sample ``lead``.
+    same = receiver(fs_beacon)
+    assert same.skip == [0] * 5
+    a = same.process([x[lead:] for x in fast], [x[lead:] for x in beacons])
+    # Mixed rates, the channels as a recorder gives them, in uneven pieces.
+    mixed = receiver(fs_wwv, tone_start_s=[(lead + mid) / fs_beacon] * 3, beacon_start_s=[0.0] * 2)
+    assert mixed.tone_skip == [0] * 3 and mixed.beacon_skip == [lead] * 2
+    cuts = [0, 7, 9000, 123456, n]
+    b = Phasors.concatenate([mixed.process([x[p // r:q // r] for x in slow], [x[p:q] for x in beacons])
+                             for p, q in zip(cuts[:-1], cuts[1:])])
+
+    assert a.n_blocks == b.n_blocks == seconds and a.n_tones == b.n_tones == 5
+    assert np.array_equal(a.valid, b.valid) and a.valid[4:].all()
+    assert np.allclose(b.rf_hz, a.rf_hz) and b.block_seconds == a.block_seconds
+    # Block centres, counted from the first sample given to each receiver.
+    assert np.allclose(a.time_s, (np.arange(seconds) + 0.5) * block_s - 0.5 / fs_beacon, rtol=0, atol=1e-12)
+    assert np.allclose(b.time_s, a.time_s + lead / fs_beacon, rtol=0, atol=1e-12)
+    # The beacons are the same samples in the same blocks.
+    assert np.allclose(b.phasor[:, 3:], a.phasor[:, 3:], rtol=0, atol=1e-12, equal_nan=True)
+    assert np.allclose(b.steer_phase[:, 3:], a.steer_phase[:, 3:], rtol=0, atol=1e-9)
+    # WWV: the full phase (steering plus residual) is the same but for a
+    # constant, ``mid`` fast samples of the channel's offset frequency, because
+    # the slow channel counts its offset tone from its own first sample.
+    ok = a.valid[:, :3].all(axis=1)
+    full_a = a.steer_phase[ok, :3] + np.angle(a.phasor[ok, :3])
+    full_b = b.steer_phase[ok, :3] + np.angle(b.phasor[ok, :3])
+    d = np.angle(np.exp(1j * (full_b - full_a - 2 * np.pi * OFF_W * mid / fs_beacon)))
+    assert np.abs(d).max() < 1e-6
+    # The amplitude is that of the average of five at the tone's frequency
+    # in the channel (offset, upconverter error and clock error).
+    f_in = OFF_W + 1250.0 + 2e-6 * f_wwv
+    gain = np.sin(np.pi * f_in * r / fs_beacon) / (r * np.sin(np.pi * f_in / fs_beacon))
+    assert np.allclose(np.abs(b.phasor[ok, :3]) / np.abs(a.phasor[ok, :3]), gain, rtol=1e-3)
+    # And the reference stage sees the same WWV phases.
+    ca, cb = run(LineReference([3, 4]), a), run(LineReference([3, 4]), b)
+    assert np.array_equal(ca.valid, cb.valid)
+    ok = ca.valid[:, :3].all(axis=1)
+    d = np.angle(cb.phasor[ok, :3] / ca.phasor[ok, :3])
+    assert np.abs(d - d.mean(axis=0)).max() < 1e-6
